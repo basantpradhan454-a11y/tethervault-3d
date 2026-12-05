@@ -1,0 +1,15 @@
+# python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+
+# local dev artifacts
+node_modules/
+package.json
+package-lock.json
+shot.js
+*.log
+*.png
+.DS_Store
