@@ -13,3 +13,7 @@ shot.js
 *.log
 *.png
 .DS_Store
+fs-test*.js
+shot2.js
+urlcheck.js
+*-test.js
