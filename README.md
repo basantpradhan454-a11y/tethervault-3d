@@ -25,17 +25,28 @@ Hosted free on GitHub Pages (static `index.html`, no build step). The Streamlit 
 
 ## Features
 
-- **3D storefront** — Two neon counters, rotating coin ring, floor grid, soft shadows, emissive glow.
-- **Orbit controls** — drag to orbit, scroll/pinch to zoom, click a counter to focus it.
-- **Buy / Sell desks** — Tab switcher, quick counter buttons, and clicking the 3D desks all stay in sync.
-- **Live rate conversion** — Edit the ₹ rate and USDT/INR amounts stay linked both ways.
-- **Networks & methods** — TRC20, BEP20, Polygon POS / UPI, IMPS, NEFT-RTGS.
-- **Order receipt** — Order ID, 15-minute rate-lock countdown, QR code and copy-to-clipboard address.
-- **Day / Neon Night theme** — Swaps the 3D palette and the UI glass treatment.
+- **Character builder** — naam, role (buyer / seller), skin, baal, baal ka rang, kapde, style aur chashma; live 3D preview jo drag se ghumta hai.
+- **Walkable bazaar** — joystick (touch) ya WASD / arrow keys se character chalta hai, camera peeche follow karta hai, tap se counter par chala jata hai.
+- **Sellers directory** — active sellers, unka rate, network, rating aur doori; ek tap se us counter par pahunch jao.
+- **Counter trading** — buy / sell tabs, preset amounts, live INR conversion, network + payment method, order receipt with QR, 15-minute rate lock aur copy-to-clipboard.
+- **Mera Counter** — seller role chuno to bazaar mein apna counter banta hai, rate wahin se badal sakte ho.
+- **Din / raat** — poora 3D scene (sky, lights, fog) switch hota hai.
+- **Full screen** — header ka ⛶ button ya `F`; `Esc` se bahar.
+
+> **Demo bazaar.** Koi wallet connect nahi hota, koi payment nahi hoti, saare rate aur address placeholder hain.
+
+## Files
+
+| File | Purpose |
+| --- | --- |
+| `index.html` | Poora 3D bazaar (HTML + CSS + JS, koi build step nahi) |
+| `streamlit_app.py` | Streamlit wrapper jo `index.html` ko full-viewport dikhata hai |
+| `requirements.txt` | Streamlit Cloud ke liye dependencies |
+| `.streamlit/config.toml` | Streamlit theme + server settings |
 
 ## Run locally
 
-Open `index.html` directly in a browser, or run the Streamlit version:
+`index.html` ko seedha browser mein kholo, ya Streamlit version:
 
 ```bash
 pip install -r requirements.txt
@@ -44,13 +55,12 @@ streamlit run streamlit_app.py
 
 ## Deploy on Streamlit Community Cloud
 
-1. Push this repository to GitHub (public).
-2. Go to <https://share.streamlit.io> and sign in with GitHub.
+1. Repo GitHub par push karo (public).
+2. <https://share.streamlit.io> par GitHub se sign in karo.
 3. **Create app** → *Deploy a public app from GitHub*.
-4. Repository: this repo · Branch: `main` · Main file path: `streamlit_app.py`.
-5. **Deploy**. First build takes about a minute.
+4. Repository: ye repo · Branch: `main` · Main file path: `streamlit_app.py`.
+5. **Deploy**.
 
 ## Tech
 
-Three.js r128 (CDN) · Tailwind CSS (CDN) · Font Awesome 6 · Google Fonts (Inter, Space Grotesk) ·
-Streamlit `components.html` for the wrapper.
+Three.js r128 · Tailwind CSS · QRCode.js · Google Fonts (Inter, Space Grotesk) · Streamlit `st.iframe`.

@@ -9,11 +9,11 @@ venv/
 node_modules/
 package.json
 package-lock.json
-shot.js
+shot*.js
+urlcheck.js
+diag.js
+*-test.js
+index-v1-backup.html
 *.log
 *.png
 .DS_Store
-fs-test*.js
-shot2.js
-urlcheck.js
-*-test.js

@@ -1,1041 +1,1145 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>TetherVault 3D — Interactive P2P Exchange Demo</title>
-
-  <script src="https://cdn.tailwindcss.com"></script>
-
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
-
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-
-  <style>
-    :root{
-      --panel-bg: rgba(11, 18, 32, 0.80);
-      --panel-border: rgba(255, 255, 255, 0.12);
-      --panel-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
-      --text: #e8eefb;
-      --muted: #93a3bb;
-      --field-bg: rgba(9, 15, 27, 0.65);
-      --field-border: rgba(71, 85, 105, 0.65);
-      --accent: #26a17b;
-      --accent-soft: rgba(38, 161, 123, 0.18);
-    }
-    body.day{
-      --panel-bg: rgba(255, 255, 255, 0.88);
-      --panel-border: rgba(15, 23, 42, 0.10);
-      --panel-shadow: 0 20px 45px rgba(15, 23, 42, 0.16);
-      --text: #0f172a;
-      --muted: #52637a;
-      --field-bg: rgba(241, 245, 249, 0.95);
-      --field-border: rgba(148, 163, 184, 0.55);
-    }
-    *{ box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-    html, body{
-      margin:0; padding:0; width:100%; height:100%; overflow:hidden;
-      font-family:'Inter', sans-serif;
-      background:#060b14;
-      color: var(--text);
-      user-select:none;
-      transition: background-color .5s ease;
-    }
-    body.day{ background:#dde6f2; }
-    #canvas-container{
-      position:fixed; inset:0; width:100%; height:100%; height:100dvh; z-index:1; touch-action:none;
-    }
-    html, body{ height:100%; height:100dvh; }
-    /* Immersive (full-screen shop) mode */
-    body.immersive header,
-    body.immersive #hint-wrap,
-    body.immersive #quick-bar{ display:none !important; }
-    body.immersive #exchange-panel{ display:none !important; }
-    #exit-fs{
-      position:fixed; top:14px; right:14px; z-index:60; display:none;
-      align-items:center; gap:8px; padding:10px 14px; border-radius:999px;
-      font-size:12px; font-weight:600; cursor:pointer;
-    }
-    body.immersive #exit-fs{ display:inline-flex; }
-    :fullscreen #canvas-container, :-webkit-full-screen #canvas-container{ height:100vh !important; }
-    .font-display{ font-family:'Space Grotesk', sans-serif; }
-
-    .glass{
-      background: var(--panel-bg);
-      backdrop-filter: blur(18px);
-      -webkit-backdrop-filter: blur(18px);
-      border: 1px solid var(--panel-border);
-      box-shadow: var(--panel-shadow);
-      color: var(--text);
-      transition: background-color .4s ease, border-color .4s ease, color .4s ease;
-    }
-    .muted{ color: var(--muted); }
-    .field{
-      background: var(--field-bg);
-      border: 1px solid var(--field-border);
-      color: var(--text);
-      transition: border-color .2s ease, background-color .4s ease;
-    }
-    .field:focus-within, .field:focus{ border-color: rgba(38,161,123,.75); outline:none; }
-    .field input, .field select{
-      background: transparent; border: none; color: inherit; font-family: inherit; width: 100%;
-    }
-    .field input:focus, .field select:focus{ outline:none; }
-    .field select option{ background:#0b1220; color:#e8eefb; }
-    body.day .field select option{ background:#ffffff; color:#0f172a; }
-
-    input[type=number]::-webkit-inner-spin-button,
-    input[type=number]::-webkit-outer-spin-button{ -webkit-appearance:none; margin:0; }
-    input[type=number]{ -moz-appearance: textfield; }
-
-    ::-webkit-scrollbar{ width:5px; }
-    ::-webkit-scrollbar-track{ background:transparent; }
-    ::-webkit-scrollbar-thumb{ background: rgba(38,161,123,.45); border-radius:10px; }
-
-    @keyframes pulseGlow{
-      0%,100%{ box-shadow:0 0 12px rgba(38,161,123,.45); }
-      50%{ box-shadow:0 0 26px rgba(38,161,123,.9); }
-    }
-    .usdt-glow{ animation: pulseGlow 2.6s infinite ease-in-out; }
-
-    .tab-active-buy{ background:#26a17b; color:#04120c; box-shadow:0 8px 24px rgba(38,161,123,.35); }
-    .tab-active-sell{ background:#f0a020; color:#160f00; box-shadow:0 8px 24px rgba(240,160,32,.35); }
-    .tab-idle{ color: var(--muted); background: transparent; }
-
-    #exchange-panel{
-      transition: transform .35s cubic-bezier(.4,0,.2,1), opacity .3s ease;
-    }
-    #exchange-panel.collapsed{
-      transform: translateY(calc(100% + 40px));
-      opacity: 0;
-      pointer-events: none;
-    }
-    @media (min-width: 640px){
-      #exchange-panel.collapsed{ transform: translateX(calc(100% + 40px)); }
-    }
-    .fade-in{ animation: fadeIn .35s ease both; }
-    @keyframes fadeIn{ from{ opacity:0; transform: translateY(6px);} to{ opacity:1; transform:none;} }
-    .demo-pill{
-      background: rgba(240,160,32,.16);
-      border: 1px solid rgba(240,160,32,.45);
-      color: #f0a020;
-    }
-    body.day .demo-pill{ color:#96620a; }
-    #qr-container img{ display:block; width:148px; height:148px; image-rendering: pixelated; }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>TetherVault 3D</title>
+<meta name="description" content="3D USDT bazaar: apna character banao, seller ya buyer bano, counters par jaakar deal karo.">
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+  /* Layout: full-screen 3D bazaar, glass panels on top. Palette: ink night, tether green, brass amber */
+  :root { --bg:#060b14; --fg:#e8eef8; --buy:#26a17b; --sell:#f59e0b; --cyan:#22d3ee; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { margin:0; padding:0; width:100%; height:100%; overflow:hidden; }
+  body { font-family:'Inter',system-ui,sans-serif; background:var(--bg); color:var(--fg); user-select:none; }
+  #canvas-container { position:fixed; inset:0; z-index:1; touch-action:none; }
+  .font-display { font-family:'Space Grotesk','Inter',sans-serif; }
+  .glass { background:rgba(11,18,32,.82); backdrop-filter:blur(18px); -webkit-backdrop-filter:blur(18px); border:1px solid rgba(255,255,255,.12); box-shadow:0 20px 50px rgba(0,0,0,.55); }
+  input, select, button, textarea { font-family:inherit; }
+  input[type=text], input[type=number], textarea { user-select:text; }
+  input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer-spin-button { -webkit-appearance:none; margin:0; }
+  input[type=number] { -moz-appearance:textfield; }
+  button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline:2px solid var(--cyan); outline-offset:2px; }
+  ::-webkit-scrollbar { width:5px; } ::-webkit-scrollbar-thumb { background:rgba(38,161,123,.4); border-radius:10px; }
+  .fld { width:100%; padding:.6rem .75rem; border-radius:.75rem; background:rgba(15,23,42,.85); border:1px solid rgba(100,116,139,.5); color:#fff; font-size:.85rem; }
+  .fld:focus { border-color:#34d399; outline:none; }
+  .lbl { display:block; font-size:.68rem; font-weight:600; letter-spacing:.04em; text-transform:uppercase; color:#94a3b8; margin-bottom:.3rem; }
+  .btn { padding:.7rem 1rem; border-radius:.9rem; font-weight:700; font-size:.85rem; transition:transform .15s, background .2s; }
+  .btn:active { transform:scale(.97); }
+  .btn-green { background:linear-gradient(90deg,#26a17b,#14b8a6); color:#04130d; }
+  .btn-amber { background:linear-gradient(90deg,#f59e0b,#fb923c); color:#1a1000; }
+  .btn-ghost { background:rgba(30,41,59,.9); color:#e2e8f0; border:1px solid rgba(100,116,139,.45); }
+  .chip { padding:.4rem .7rem; border-radius:.7rem; font-size:.78rem; font-weight:600; border:1px solid rgba(100,116,139,.45); background:rgba(15,23,42,.8); color:#cbd5e1; }
+  .chip.on { background:#26a17b; color:#04130d; border-color:#26a17b; }
+  .swatch { width:30px; height:30px; border-radius:50%; border:2px solid transparent; }
+  .swatch.on { border-color:#fff; box-shadow:0 0 0 2px #26a17b; }
+  .tab { padding:.5rem 0; border-radius:.7rem; font-weight:700; font-size:.8rem; color:#cbd5e1; }
+  .tab.on-buy { background:var(--buy); color:#04130d; } .tab.on-sell { background:var(--sell); color:#1a1000; }
+  #exchange-panel { transition:transform .3s ease, opacity .3s ease; }
+  #exchange-panel.panel-hidden { transform:translateY(130%); opacity:0; pointer-events:none; }
+  @media (min-width:640px) { #exchange-panel.panel-hidden { transform:translateX(130%); } }
+  #loader { transition:opacity .6s ease; }
+  body.day .glass { background:rgba(255,255,255,.9); color:#0f172a; border-color:rgba(15,23,42,.12); box-shadow:0 20px 50px rgba(15,23,42,.18); }
+  body.day .glass .text-white, body.day .glass .fld { color:#0f172a; }
+  body.day .glass .fld { background:#f1f5f9; border-color:#cbd5e1; }
+  body.day .glass .text-slate-400, body.day .glass .lbl { color:#475569; }
+  body.day .glass .text-slate-300 { color:#334155; }
+  body.day .chip { background:#f1f5f9; color:#334155; } body.day .chip.on { background:#26a17b; color:#04130d; }
+  body.day .btn-ghost { background:#e2e8f0; color:#0f172a; }
+  #joy { position:fixed; z-index:25; left:max(1rem,env(safe-area-inset-left,0px)); bottom:max(1rem,calc(env(safe-area-inset-bottom,0px) + .5rem)); width:128px; height:128px; border-radius:50%; background:rgba(11,18,32,.5); border:1px solid rgba(255,255,255,.28); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); touch-action:none; display:flex; align-items:center; justify-content:center; }
+  #joy::before { content:""; position:absolute; inset:14px; border-radius:50%; border:1px dashed rgba(255,255,255,.18); }
+  #joy-knob { width:54px; height:54px; border-radius:50%; background:radial-gradient(circle at 35% 30%,#6ee7b7,#26a17b); box-shadow:0 4px 14px rgba(0,0,0,.5); pointer-events:none; }
+  body.day #joy { background:rgba(255,255,255,.55); border-color:rgba(15,23,42,.25); }
+  body.immersive header, body.immersive #joy, body.immersive #quick-bar { display:none !important; }
+  #exit-fs { position:fixed; top:14px; right:14px; z-index:65; display:none; align-items:center; gap:8px; padding:10px 14px; border-radius:999px; font-size:12px; font-weight:600; }
+  body.immersive #exit-fs { display:inline-flex; }
+</style>
 </head>
 <body>
 
-  <div id="canvas-container"></div>
+<div id="loader" class="fixed inset-0 z-[80] flex flex-col items-center justify-center gap-3" style="background:#060b14">
+  <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center text-white font-display font-bold text-3xl">₮</div>
+  <div class="font-display font-bold text-lg text-white">TetherVault <span class="text-emerald-400">3D</span></div>
+  <div id="loader-msg" class="text-xs text-slate-400">Bazaar khul raha hai...</div>
+</div>
 
-  <!-- Toast -->
-  <div id="toast" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-all duration-300">
-    <div class="glass px-4 py-2.5 rounded-full flex items-center gap-2.5 text-sm font-medium" style="border-color: rgba(38,161,123,.5)">
-      <i id="toast-icon" class="fa-solid fa-circle-check" style="color:#26a17b"></i>
-      <span id="toast-text">Action completed</span>
+<div id="canvas-container"></div>
+
+<button id="exit-fs" class="glass" title="Exit full screen"><span>⤡</span> Exit full screen</button>
+
+<div id="toast" class="fixed left-1/2 z-[70] pointer-events-none opacity-0 transition-all duration-300" style="top:max(5rem,calc(env(safe-area-inset-top,0px) + 4.5rem));transform:translate(-50%,-12px);max-width:92vw">
+  <div id="toast-box" class="glass px-4 py-2.5 rounded-full flex items-center gap-2.5 text-sm font-medium">
+    <span id="toast-icon" class="font-bold text-emerald-400">✓</span><span id="toast-text">Done</span>
+  </div>
+</div>
+
+<header class="fixed top-0 left-0 right-0 z-20 flex items-center justify-between gap-2 pointer-events-none"
+  style="padding:max(.75rem,env(safe-area-inset-top,0px)) max(.75rem,env(safe-area-inset-right,0px)) .75rem max(.75rem,env(safe-area-inset-left,0px))">
+  <div class="glass pointer-events-auto px-3.5 py-2 rounded-2xl flex items-center gap-3">
+    <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center text-white font-display font-bold text-lg">₮</div>
+    <div>
+      <h1 class="font-display font-bold text-sm sm:text-base tracking-tight m-0">TetherVault <span class="text-emerald-400">3D</span></h1>
+      <p id="brand-sub" class="text-[11px] text-slate-400 m-0">Joystick ya WASD se chalo, ya counter par tap karo</p>
     </div>
   </div>
+  <div class="flex items-center gap-2 pointer-events-auto">
+    <button id="btn-dir" class="glass px-3 py-2.5 rounded-2xl text-xs sm:text-sm font-medium">Sellers</button>
+    <button id="btn-profile" class="glass px-3 py-2.5 rounded-2xl text-xs sm:text-sm font-medium flex items-center gap-2">
+      <span id="pf-dot" class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span><span id="pf-name" class="max-w-[90px] truncate">Profile</span>
+    </button>
+    <button id="btn-reset-cam" title="Wapas bazaar view" class="glass px-3 py-2.5 rounded-2xl text-xs sm:text-sm font-medium"><span class="text-emerald-400">◎</span><span class="hidden md:inline ml-1.5">Bazaar</span></button>
+    <button id="btn-theme-toggle" title="Din / raat" class="glass px-3 py-2.5 rounded-2xl text-xs sm:text-sm font-medium"><span id="theme-icon" class="text-cyan-400">☾</span><span id="theme-label" class="hidden sm:inline ml-1.5">Din</span></button>
+    <button id="btn-fullscreen" title="Full screen" class="glass px-3 py-2.5 rounded-2xl text-xs sm:text-sm font-medium"><span class="text-emerald-400">⛶</span></button>
+  </div>
+</header>
 
-  <button id="exit-fs" class="glass" title="Exit full screen">
-    <i class="fa-solid fa-compress"></i> Exit full screen
-  </button>
+<div id="quick-bar" class="fixed z-20 flex flex-col items-end gap-2 pointer-events-auto" style="right:max(1rem,env(safe-area-inset-right,0px));bottom:max(1rem,calc(env(safe-area-inset-bottom,0px) + .5rem))">
+  <button id="quick-my" class="hidden btn btn-amber shadow-lg whitespace-nowrap">Mera Counter</button>
+  <button id="toggle-panel-btn" class="glass px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-semibold whitespace-nowrap"><span id="panel-toggle-text">Counter Panel</span></button>
+</div>
 
-  <!-- Header -->
-  <header class="fixed top-0 left-0 right-0 z-20 p-3 sm:p-5 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
-    <div class="glass pointer-events-auto px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-2xl flex items-center gap-3">
-      <div class="w-9 h-9 rounded-xl flex items-center justify-center font-display font-bold text-lg shadow-md usdt-glow"
-           style="background:linear-gradient(135deg,#3ddc97,#0e8f6b); color:#04120c">₮</div>
-      <div>
-        <div class="flex items-center gap-2 flex-wrap">
-          <h1 class="font-display font-bold text-sm sm:text-base tracking-tight">TetherVault <span style="color:#26a17b">3D</span></h1>
-          <span class="demo-pill inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold">
-            <i class="fa-solid fa-flask"></i> DEMO UI
-          </span>
-        </div>
-        <p class="text-[11px] muted">Click the 3D counters or trade below · no real funds move</p>
+<div id="joy" aria-label="Joystick" role="application">
+  <div id="joy-knob"></div>
+</div>
+
+<aside id="exchange-panel" class="panel-hidden fixed z-30 bottom-[9.5rem] sm:bottom-auto sm:top-24 right-3 left-3 sm:left-auto sm:right-5 sm:w-[410px] max-h-[56vh] sm:max-h-[calc(100vh-130px)] overflow-y-auto glass rounded-3xl p-4 sm:p-5">
+  <div class="flex items-center justify-between mb-3">
+    <h2 id="cp-title" class="font-display font-bold text-base sm:text-lg m-0">Counter</h2>
+    <button id="close-panel-btn" class="w-8 h-8 rounded-xl bg-slate-800/70 text-slate-300 text-lg leading-none" aria-label="Band karo">×</button>
+  </div>
+  <div id="cp-body" class="space-y-3.5"></div>
+</aside>
+
+<div id="dir-panel" class="hidden fixed inset-0 z-40 flex items-start sm:items-center justify-center p-3" style="background:rgba(2,6,14,.6)">
+  <div class="glass rounded-3xl p-4 sm:p-5 w-full max-w-md max-h-[80vh] overflow-y-auto">
+    <div class="flex items-center justify-between mb-3"><h2 class="font-display font-bold text-lg m-0">Active sellers</h2><button id="dir-close" class="w-8 h-8 rounded-xl bg-slate-800/70 text-slate-300 text-lg leading-none" aria-label="Band karo">×</button></div>
+    <div id="dir-list" class="space-y-2"></div>
+  </div>
+</div>
+
+<div id="onb" class="hidden fixed inset-0 z-[60] overflow-y-auto" style="background:radial-gradient(1200px 600px at 50% -10%,#10304a 0%,#060b14 60%)">
+  <div class="min-h-full flex items-center justify-center p-3" style="padding-top:max(.75rem,env(safe-area-inset-top,0px));padding-bottom:max(.75rem,env(safe-area-inset-bottom,0px))">
+    <div class="glass rounded-3xl p-4 sm:p-6 w-full max-w-3xl grid md:grid-cols-[260px_1fr] gap-5">
+      <div class="flex flex-col items-center gap-2">
+        <canvas id="pv-canvas" width="520" height="620" class="rounded-2xl w-[220px] md:w-[260px] h-auto" style="background:linear-gradient(#0e2238,#060b14)"></canvas>
+        <p class="text-[11px] text-slate-400 m-0 text-center">Character ko ghumane ke liye drag karo</p>
       </div>
-    </div>
-
-    <div class="flex items-center gap-2 pointer-events-auto">
-      <div class="glass px-3 py-2 rounded-2xl flex items-center gap-2 text-xs sm:text-sm">
-        <span class="font-semibold" style="color:#26a17b">1 USDT =</span>
-        <div class="field rounded-lg px-2 py-0.5 flex items-center">
-          <span class="muted mr-1">₹</span>
-          <input id="live-rate-input" type="number" step="0.05" min="1" value="88.50" aria-label="USDT to INR rate"
-            class="w-14 font-display font-bold text-right" style="color:#26a17b" />
-        </div>
-      </div>
-
-      <button id="btn-reset-cam" title="Reset 3D camera"
-        class="glass p-2.5 sm:px-3.5 sm:py-2.5 rounded-2xl transition active:scale-95 flex items-center gap-1.5 text-xs sm:text-sm font-medium">
-        <i class="fa-solid fa-video" style="color:#26a17b"></i><span class="hidden md:inline">Store View</span>
-      </button>
-
-      <button id="btn-theme-toggle" title="Toggle day / neon night"
-        class="glass p-2.5 sm:px-3.5 sm:py-2.5 rounded-2xl transition active:scale-95 flex items-center gap-1.5 text-xs sm:text-sm font-medium">
-        <i id="theme-icon" class="fa-solid fa-moon" style="color:#38bdf8"></i>
-        <span id="theme-label" class="hidden sm:inline">Neon Night</span>
-      </button>
-      <button id="btn-fullscreen" title="Full screen shop"
-        class="glass p-2.5 sm:px-3.5 sm:py-2.5 rounded-2xl transition active:scale-95 flex items-center gap-1.5 text-xs sm:text-sm font-medium">
-        <i id="fs-icon" class="fa-solid fa-expand" style="color:#26a17b"></i>
-        <span id="fs-label" class="hidden md:inline">Full Screen</span>
-      </button>
-    </div>
-  </header>
-
-  <!-- Desktop hint card -->
-  <div id="hint-wrap" class="fixed bottom-4 left-4 z-20 hidden lg:flex flex-col gap-2 pointer-events-auto">
-    <div class="glass p-3.5 rounded-2xl max-w-xs text-xs space-y-2">
-      <div class="font-semibold flex items-center gap-2" style="color:#26a17b">
-        <i class="fa-solid fa-cube"></i> Interactive store controls
-      </div>
-      <ul class="space-y-1 muted">
-        <li>• <b>Drag / swipe:</b> orbit the kiosk</li>
-        <li>• <b>Pinch / scroll:</b> zoom in and out</li>
-        <li>• <b>Click green desk:</b> buy USDT</li>
-        <li>• <b>Click amber desk:</b> sell USDT</li>
-        <li>• <b>Click floating coins:</b> spin boost</li>
-      </ul>
+      <div id="onb-body" class="space-y-4 min-w-0"></div>
     </div>
   </div>
-
-  <!-- Quick counters -->
-  <div id="quick-bar" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 pointer-events-auto lg:left-4 lg:translate-x-0 lg:bottom-48">
-    <button id="quick-buy-btn"
-      class="px-4 py-2.5 rounded-2xl font-bold text-xs sm:text-sm shadow-lg transition active:scale-95 flex items-center gap-2"
-      style="background:#26a17b; color:#04120c; box-shadow:0 10px 30px rgba(38,161,123,.35)">
-      <i class="fa-solid fa-arrow-down-to-bracket"></i> Buy Counter
-    </button>
-    <button id="quick-sell-btn"
-      class="px-4 py-2.5 rounded-2xl font-bold text-xs sm:text-sm shadow-lg transition active:scale-95 flex items-center gap-2"
-      style="background:#f0a020; color:#160f00; box-shadow:0 10px 30px rgba(240,160,32,.35)">
-      <i class="fa-solid fa-arrow-up-from-bracket"></i> Sell Counter
-    </button>
-    <button id="toggle-panel-btn"
-      class="glass px-3.5 py-2.5 rounded-2xl text-xs sm:text-sm font-semibold transition active:scale-95 flex items-center gap-1.5">
-      <i id="panel-toggle-icon" class="fa-solid fa-sliders" style="color:#26a17b"></i>
-      <span id="panel-toggle-text">Desk UI</span>
-    </button>
-  </div>
-
-  <!-- Exchange panel -->
-  <aside id="exchange-panel"
-    class="fixed z-30 bottom-16 sm:bottom-auto sm:top-24 right-3 left-3 sm:left-auto sm:right-5 sm:w-[400px] max-h-[76vh] sm:max-h-[calc(100vh-120px)] overflow-y-auto glass rounded-3xl p-4 sm:p-5">
-
-    <div class="flex items-center justify-between mb-4">
-      <div class="flex items-center gap-2">
-        <span id="desk-badge" class="w-2.5 h-2.5 rounded-full" style="background:#26a17b"></span>
-        <h2 id="desk-title" class="font-display font-bold text-base sm:text-lg">Buy USDT Desk</h2>
-      </div>
-      <button id="close-panel-btn" class="w-8 h-8 rounded-xl flex items-center justify-center transition"
-        style="background:var(--field-bg); border:1px solid var(--field-border)" title="Minimise panel">
-        <i class="fa-solid fa-xmark muted text-xs"></i>
-      </button>
-    </div>
-
-    <div class="grid grid-cols-2 gap-1.5 p-1 rounded-2xl mb-4" style="background:var(--field-bg); border:1px solid var(--field-border)">
-      <button id="tab-buy" class="py-2 rounded-xl font-bold text-xs sm:text-sm transition tab-active-buy">
-        <i class="fa-solid fa-plus-circle mr-1"></i> BUY USDT
-      </button>
-      <button id="tab-sell" class="py-2 rounded-xl font-bold text-xs sm:text-sm transition tab-idle">
-        <i class="fa-solid fa-minus-circle mr-1"></i> SELL USDT
-      </button>
-    </div>
-
-    <div id="order-form-view" class="space-y-3.5">
-      <div class="field p-3.5 rounded-2xl">
-        <div class="flex justify-between text-xs muted mb-1.5">
-          <span id="usdt-label">You Receive (USDT)</span>
-          <div class="flex gap-1.5">
-            <button type="button" data-preset="50" class="preset-btn px-2 py-0.5 rounded transition" style="background:rgba(148,163,184,.16)">50</button>
-            <button type="button" data-preset="100" class="preset-btn px-2 py-0.5 rounded transition" style="background:rgba(148,163,184,.16)">100</button>
-            <button type="button" data-preset="500" class="preset-btn px-2 py-0.5 rounded transition" style="background:rgba(148,163,184,.16)">500</button>
-          </div>
-        </div>
-        <div class="flex items-center justify-between gap-2">
-          <input id="input-usdt" type="number" min="1" step="any" value="100" placeholder="0.00"
-            class="font-display font-bold text-xl sm:text-2xl" />
-          <span class="px-2.5 py-1 rounded-xl font-bold text-xs flex items-center gap-1.5 shrink-0"
-                style="background:rgba(38,161,123,.18); color:#26a17b">
-            <span class="w-4 h-4 rounded-full flex items-center justify-center text-[10px] font-extrabold" style="background:#26a17b; color:#04120c">₮</span>
-            USDT
-          </span>
-        </div>
-      </div>
-
-      <div class="flex items-center justify-center -my-1.5 relative z-10">
-        <button id="swap-mode-btn" type="button" title="Switch buy / sell"
-          class="w-8 h-8 rounded-full flex items-center justify-center shadow-md transition active:rotate-180"
-          style="background:var(--field-bg); border:1px solid var(--field-border); color:#26a17b">
-          <i class="fa-solid fa-arrow-up-arrow-down text-xs"></i>
-        </button>
-      </div>
-
-      <div class="field p-3.5 rounded-2xl">
-        <div class="flex justify-between text-xs muted mb-1.5">
-          <span id="inr-label">You Pay (INR)</span>
-          <span>0% P2P fee</span>
-        </div>
-        <div class="flex items-center justify-between gap-2">
-          <input id="input-inr" type="number" min="1" step="any" value="8850.00" placeholder="0.00"
-            class="font-display font-bold text-xl sm:text-2xl" />
-          <span class="px-2.5 py-1 rounded-xl font-bold text-xs flex items-center gap-1.5 shrink-0"
-                style="background:rgba(99,102,241,.2); color:#a5b4fc">
-            <span class="w-4 h-4 rounded-full flex items-center justify-center text-[10px] font-extrabold" style="background:#6366f1; color:#fff">₹</span>
-            INR
-          </span>
-        </div>
-      </div>
-
-      <div class="grid grid-cols-2 gap-2.5">
-        <div>
-          <label class="block text-[11px] font-medium muted mb-1">Network</label>
-          <select id="select-network" class="field w-full px-3 py-2 rounded-xl text-xs font-semibold">
-            <option value="TRC20">TRC20 (Tron)</option>
-            <option value="BEP20">BEP20 (BSC)</option>
-            <option value="POLYGON">Polygon POS</option>
-          </select>
-        </div>
-        <div>
-          <label class="block text-[11px] font-medium muted mb-1">Payment method</label>
-          <select id="select-payment" class="field w-full px-3 py-2 rounded-xl text-xs font-semibold">
-            <option value="UPI">UPI Instant</option>
-            <option value="IMPS">IMPS Transfer</option>
-            <option value="BANK">Bank NEFT/RTGS</option>
-          </select>
-        </div>
-      </div>
-
-      <div>
-        <label id="dest-label" class="block text-[11px] font-medium muted mb-1">Your USDT receiving wallet address</label>
-        <div class="relative">
-          <input id="input-destination" type="text" placeholder="Enter TRC20 / BEP20 address"
-            class="field w-full pl-3 pr-9 py-2.5 rounded-xl text-xs font-mono" />
-          <i class="fa-solid fa-wallet absolute right-3 top-1/2 -translate-y-1/2 muted text-xs"></i>
-        </div>
-      </div>
-
-      <button id="btn-execute-trade" type="button"
-        class="w-full py-3.5 rounded-2xl font-display font-bold text-sm sm:text-base transition active:scale-[0.98] flex items-center justify-center gap-2"
-        style="background:linear-gradient(90deg,#3ddc97,#0e8f6b); color:#04120c; box-shadow:0 12px 30px rgba(38,161,123,.3)">
-        <i class="fa-solid fa-bolt"></i>
-        <span id="submit-btn-text">Place buy order (100 USDT)</span>
-      </button>
-    </div>
-
-    <div id="order-receipt-view" class="hidden space-y-3.5">
-      <div class="p-3.5 rounded-2xl text-center space-y-1" style="background:rgba(38,161,123,.14); border:1px solid rgba(38,161,123,.42)">
-        <div class="w-10 h-10 rounded-full mx-auto flex items-center justify-center text-lg shadow-md" style="background:#26a17b; color:#04120c">
-          <i class="fa-solid fa-check"></i>
-        </div>
-        <h3 class="font-display font-bold text-sm sm:text-base" id="receipt-title" style="color:#26a17b">Buy order locked</h3>
-        <p class="text-[11px] muted" id="receipt-order-id">Order #TV-000000 · rate locked for 15:00</p>
-      </div>
-
-      <div class="p-3.5 rounded-2xl flex flex-col items-center gap-3" style="background:var(--field-bg); border:1px solid var(--field-border)">
-        <div id="qr-container" class="p-2.5 bg-white rounded-2xl shadow-inner"></div>
-        <div class="w-full space-y-2 text-xs">
-          <div class="flex justify-between gap-2">
-            <span class="muted">Trade summary</span>
-            <span id="receipt-summary" class="font-bold">100 USDT ⇄ ₹8,850.00</span>
-          </div>
-          <div class="flex justify-between gap-2">
-            <span class="muted">Method / network</span>
-            <span id="receipt-method" class="font-semibold" style="color:#26a17b">UPI • TRC20</span>
-          </div>
-          <div class="pt-1">
-            <span id="copy-target-label" class="block text-[11px] muted mb-1">Demo escrow address</span>
-            <div class="flex items-center gap-1.5 rounded-xl p-2" style="background:var(--field-bg); border:1px solid var(--field-border)">
-              <code id="copy-address-text" class="text-[11px] truncate flex-1 font-mono" style="color:#22d3ee">demo-escrow-not-real</code>
-              <button id="btn-copy-address" type="button"
-                class="px-2.5 py-1 rounded-lg font-semibold text-[11px] transition flex items-center gap-1 shrink-0"
-                style="background:rgba(38,161,123,.2); color:#26a17b">
-                <i class="fa-regular fa-copy"></i> Copy
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <button id="btn-new-order" type="button"
-        class="w-full py-2.5 rounded-2xl font-semibold text-xs sm:text-sm transition"
-        style="background:var(--field-bg); border:1px solid var(--field-border)">
-        <i class="fa-solid fa-rotate-left mr-1.5"></i> Create another trade
-      </button>
-    </div>
-  </aside>
+</div>
 
 <script>
-/* ============================================================
-   TetherVault 3D — interactive storefront demo
-   Three.js r128 + procedural canvas textures + glassmorphism UI
-   ============================================================ */
+(function () {
+'use strict';
+const $ = (id) => document.getElementById(id);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const fmtINR = (n) => new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n);
+const fmtUSDT = (n) => new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(n);
 
+/* small DOM builder: h('div', {class:'x', onclick:fn}, 'text', child) ; text is always set as text */
+function h(tag, attrs) {
+  const el = document.createElement(tag);
+  if (attrs) Object.keys(attrs).forEach((k) => {
+    if (k === 'class') el.className = attrs[k];
+    else if (k.slice(0, 2) === 'on') el.addEventListener(k.slice(2), attrs[k]);
+    else if (k === 'style') el.style.cssText = attrs[k];
+    else if (attrs[k] !== false && attrs[k] != null) el.setAttribute(k, attrs[k]);
+  });
+  for (let i = 2; i < arguments.length; i++) {
+    const c = arguments[i]; if (c == null || c === false) continue;
+    el.appendChild(typeof c === 'string' || typeof c === 'number' ? document.createTextNode(String(c)) : c);
+  }
+  return el;
+}
+
+let toastTimer = null;
+function toast(text, kind) {
+  const el = $('toast'), err = kind === 'error';
+  $('toast-text').textContent = text;
+  $('toast-icon').textContent = err ? '!' : '✓';
+  $('toast-icon').className = 'font-bold ' + (err ? 'text-rose-400' : 'text-emerald-400');
+  el.style.opacity = '1'; el.style.transform = 'translate(-50%,0)';
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.style.opacity = '0'; el.style.transform = 'translate(-50%,-12px)'; }, 2800);
+}
+
+/* ---------- procedural textures ---------- */
+function canvasTex(w, hh, draw) {
+  const c = document.createElement('canvas'); c.width = w; c.height = hh;
+  const g = c.getContext('2d'); draw(g, w, hh);
+  const t = new THREE.CanvasTexture(c); t.anisotropy = 4;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return { tex: t, ctx: g, w: w, h: hh };
+}
+function rnd(seed) { let s = seed; return () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; }
+function brickTex() {
+  return canvasTex(256, 256, (g) => {
+    const r = rnd(7); g.fillStyle = '#3b2a26'; g.fillRect(0, 0, 256, 256);
+    for (let y = 0; y < 16; y++) for (let x = -1; x < 8; x++) {
+      const ox = (y % 2) * 16, l = 40 + r() * 22;
+      g.fillStyle = 'hsl(' + (12 + r() * 10) + ',' + (32 + r() * 14) + '%,' + l * 0.55 + '%)';
+      g.fillRect(x * 32 + ox + 1, y * 16 + 1, 30, 14);
+    }
+  }).tex;
+}
+function marbleTex() {
+  return canvasTex(512, 512, (g) => {
+    const r = rnd(11); g.fillStyle = '#d9dde3'; g.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 36; i++) {
+      g.strokeStyle = 'rgba(90,100,120,' + (0.06 + r() * 0.12) + ')'; g.lineWidth = 0.6 + r() * 1.6; g.beginPath();
+      let x = r() * 512, y = 0; g.moveTo(x, y);
+      for (let s = 0; s < 14; s++) { x += (r() - 0.5) * 70; y += 38; g.lineTo(x, y); }
+      g.stroke();
+    }
+    g.strokeStyle = 'rgba(60,70,90,.35)'; g.lineWidth = 3; g.strokeRect(0, 0, 512, 512);
+    g.beginPath(); g.moveTo(256, 0); g.lineTo(256, 512); g.moveTo(0, 256); g.lineTo(512, 256); g.lineWidth = 1.5; g.stroke();
+  }).tex;
+}
+function woodTex() {
+  return canvasTex(256, 256, (g) => {
+    const r = rnd(5); g.fillStyle = '#5a3a24'; g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 70; i++) {
+      g.strokeStyle = 'rgba(' + (30 + r() * 40) + ',' + (18 + r() * 20) + ',10,' + (0.12 + r() * 0.2) + ')'; g.lineWidth = 1 + r() * 2.5;
+      const y = r() * 256; g.beginPath(); g.moveTo(0, y); g.bezierCurveTo(80, y + r() * 10, 160, y - r() * 10, 256, y + r() * 6); g.stroke();
+    }
+  }).tex;
+}
+function asphaltTex() {
+  return canvasTex(256, 256, (g) => {
+    const r = rnd(3); g.fillStyle = '#23262d'; g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 2600; i++) { const v = 30 + r() * 40; g.fillStyle = 'rgb(' + v + ',' + v + ',' + (v + 4) + ')'; g.fillRect(r() * 256, r() * 256, 1.5, 1.5); }
+  }).tex;
+}
+function paverTex() {
+  return canvasTex(256, 256, (g) => {
+    const r = rnd(9); g.fillStyle = '#5d6470'; g.fillRect(0, 0, 256, 256);
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+      const l = 52 + r() * 14; g.fillStyle = 'hsl(215,8%,' + l + '%)'; g.fillRect(x * 32 + 1.5, y * 32 + 1.5, 29, 29);
+    }
+  }).tex;
+}
+function windowsTex() {
+  return canvasTex(128, 256, (g) => {
+    const r = rnd(21); g.fillStyle = '#000'; g.fillRect(0, 0, 128, 256);
+    for (let y = 6; y < 250; y += 16) for (let x = 6; x < 122; x += 14) if (r() < 0.55) { g.fillStyle = r() < 0.5 ? '#ffd98a' : '#9fd8ff'; g.fillRect(x, y, 8, 9); }
+  }).tex;
+}
+function skyTex(night) {
+  return canvasTex(8, 256, (g, w, hh) => {
+    const gr = g.createLinearGradient(0, 0, 0, hh);
+    if (night) { gr.addColorStop(0, '#04070f'); gr.addColorStop(0.55, '#0b1730'); gr.addColorStop(1, '#1d2d4d'); }
+    else { gr.addColorStop(0, '#5aa8ee'); gr.addColorStop(0.6, '#a9d6fb'); gr.addColorStop(1, '#eaf5ff'); }
+    g.fillStyle = gr; g.fillRect(0, 0, w, hh);
+  }).tex;
+}
+
+/* ---------- mesh helpers ---------- */
+function mat(color, o) {
+  o = o || {};
+  return new THREE.MeshStandardMaterial({ color: color, roughness: o.r != null ? o.r : 0.6, metalness: o.m != null ? o.m : 0.05, map: o.map || null, emissive: o.e != null ? o.e : 0x000000, emissiveIntensity: o.ei != null ? o.ei : 1 });
+}
+function box(w, hh, d, material, cast, recv) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, hh, d), material);
+  m.castShadow = !!cast; m.receiveShadow = recv !== false; return m;
+}
+function glow(w, hh, d, color) { return new THREE.Mesh(new THREE.BoxGeometry(w, hh, d), new THREE.MeshBasicMaterial({ color: color })); }
+function tiled(tex, rx, ry) { const t = tex.clone(); t.needsUpdate = true; t.repeat.set(rx, ry); return t; }
+function textPlane(text, w, hh, o) {
+  o = o || {}; const cw = o.cw || 1024, ch = Math.round(cw * hh / w);
+  const ct = canvasTex(cw, ch, () => {});
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, hh), new THREE.MeshBasicMaterial({ map: ct.tex, transparent: true, depthWrite: false }));
+  m.userData.ct = ct; m.userData.o = o;
+  setPlaneText(m, text, o.color || '#34d399'); return m;
+}
+function setPlaneText(m, text, color) {
+  const ct = m.userData.ct, o = m.userData.o, g = ct.ctx;
+  g.clearRect(0, 0, ct.w, ct.h);
+  let px = o.px || Math.round(ct.h * 0.62);
+  g.font = '700 ' + px + 'px "Space Grotesk", Inter, sans-serif';
+  while (g.measureText(text).width > ct.w * 0.94 && px > 20) { o.px = px = px - 4; g.font = '700 ' + px + 'px "Space Grotesk", Inter, sans-serif'; }
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  if (o.plain) { g.fillStyle = color; g.fillText(text, ct.w / 2, ct.h / 2); }
+  else {
+    g.shadowColor = color; g.shadowBlur = 22; g.fillStyle = color; g.fillText(text, ct.w / 2, ct.h / 2); g.fillText(text, ct.w / 2, ct.h / 2);
+    g.shadowBlur = 0; g.fillStyle = 'rgba(255,255,255,.93)'; g.fillText(text, ct.w / 2, ct.h / 2);
+  }
+  ct.tex.needsUpdate = true; o.px = null;
+}
+
+/* ---------- character ---------- */
+const SKINS = ['#f1c9a5', '#e0ac82', '#c68642', '#8d5524', '#5c3a21'];
+const HAIRC = ['#14110f', '#3b2314', '#7a4a21', '#b8892f', '#8a8f98', '#a3262a'];
+const OUTFITS = ['#15324a', '#26a17b', '#4a2a1a', '#6d28d9', '#b91c1c', '#e5e7eb'];
+const HAIRS = ['Chhota', 'Lamba', 'Cap', 'Ganja'];
+function defaultAvatar() { return { skin: 1, hair: 0, hairC: 0, outfit: 0, style: 0, glasses: 0 }; }
+function sane(a) {
+  a = a || {};
+  return { skin: clamp(a.skin | 0, 0, SKINS.length - 1), hair: clamp(a.hair | 0, 0, 3), hairC: clamp(a.hairC | 0, 0, HAIRC.length - 1), outfit: clamp(a.outfit | 0, 0, OUTFITS.length - 1), style: clamp(a.style | 0, 0, 1), glasses: a.glasses ? 1 : 0 };
+}
+
+function buildCharacter(av) {
+  av = sane(av);
+  const g = new THREE.Group(), P = { legs: [], arms: [] };
+  const skin = mat(SKINS[av.skin], { r: 0.65 }), cloth = mat(OUTFITS[av.outfit], { r: 0.75 }), hairM = mat(HAIRC[av.hairC], { r: 0.9 });
+  const dark = mat(0x1a1d24, { r: 0.8 });
+
+  // legs
+  [-0.12, 0.12].forEach((x) => {
+    const leg = new THREE.Group(); leg.position.set(x, 0.8, 0);
+    const thigh = box(0.16, 0.74, 0.18, mat(0x1f2937, { r: 0.85 }), true); thigh.position.y = -0.37; leg.add(thigh);
+    const shoe = box(0.18, 0.12, 0.28, dark, true); shoe.position.set(0, -0.74, 0.04); leg.add(shoe);
+    g.add(leg); P.legs.push(leg);
+  });
+
+  // torso
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.26, 0.72, 18), cloth); torso.position.y = 1.2; torso.castShadow = true; g.add(torso);
+  const shoulders = new THREE.Mesh(new THREE.SphereGeometry(0.31, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2), cloth); shoulders.position.y = 1.55; shoulders.scale.set(1, 0.55, 0.7); g.add(shoulders);
+  if (av.style === 1) { const tie = box(0.07, 0.4, 0.03, mat(0xf1f5f9), false); tie.position.set(0, 1.28, 0.27); g.add(tie); }
+  else { const coat = box(0.08, 0.66, 0.02, mat(0xf1f5f9), false); coat.position.set(0, 1.2, 0.28); g.add(coat); }
+
+  // arms
+  [-0.36, 0.36].forEach((x) => {
+    const arm = new THREE.Group(); arm.position.set(x, 1.48, 0);
+    const upper = box(0.13, 0.62, 0.14, cloth, true); upper.position.y = -0.31; arm.add(upper);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 8), skin); hand.position.y = -0.66; arm.add(hand);
+    g.add(arm); P.arms.push(arm);
+  });
+
+  // neck + head
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.14, 10), skin); neck.position.y = 1.6; g.add(neck);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.19, 24, 18), skin); head.position.y = 1.78; head.scale.set(0.92, 1.08, 1); head.castShadow = true; g.add(head);
+  [-0.07, 0.07].forEach((x) => { const e = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 8), new THREE.MeshBasicMaterial({ color: 0x0b0b0b })); e.position.set(x, 1.8, 0.175); g.add(e); });
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 8), skin); nose.position.set(0, 1.76, 0.195); g.add(nose);
+  const mouth = box(0.07, 0.012, 0.01, mat(0x7a2a2a), false); mouth.position.set(0, 1.71, 0.185); g.add(mouth);
+
+  if (av.glasses) {
+    [-0.07, 0.07].forEach((x) => {
+      const lens = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.008, 6, 14), mat(0x0f172a, { r: 0.4, m: 0.6 }));
+      lens.position.set(x, 1.8, 0.19); g.add(lens);
+    });
+    const bridge = box(0.05, 0.008, 0.008, mat(0x0f172a, { r: 0.4, m: 0.6 }), false); bridge.position.set(0, 1.8, 0.19); g.add(bridge);
+  }
+
+  // hair styles
+  if (av.hair === 0) {
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.2, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.55), hairM);
+    cap.position.y = 1.82; cap.scale.set(1, 1.02, 1); g.add(cap);
+  } else if (av.hair === 1) {
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.205, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.62), hairM);
+    cap.position.y = 1.82; g.add(cap);
+    const back = box(0.3, 0.42, 0.12, hairM, true); back.position.set(0, 1.66, -0.13); g.add(back);
+  } else if (av.hair === 2) {
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.2, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), mat(0x1f2937, { r: 0.85 }));
+    dome.position.y = 1.83; g.add(dome);
+    const brim = box(0.36, 0.03, 0.2, mat(0x1f2937, { r: 0.85 }), false); brim.position.set(0, 1.83, 0.19); g.add(brim);
+  }
+
+  g.userData.parts = P;
+  return g;
+}
+
+/* ---------- state ---------- */
 const state = {
-  mode: 'BUY',
+  profile: null,
   rate: 88.5,
-  usdt: 100,
-  inr: 8850,
-  network: 'TRC20',
-  payment: 'UPI',
-  night: true,
-  panelOpen: true,
+  mode: 'BUY',
+  theme: 'night',
+  inBazaar: false,
+  panelOpen: false,
+  seller: null,
+  keys: {},
+  joy: { active: false, x: 0, y: 0 },
+  target: null,
+  walkPhase: 0,
+  moving: false,
+  amount: 100,
   lockedUntil: 0
 };
 
-const dom = {
-  container: document.getElementById('canvas-container'),
-  rateInput: document.getElementById('live-rate-input'),
-  inputUsdt: document.getElementById('input-usdt'),
-  inputInr: document.getElementById('input-inr'),
-  selectNetwork: document.getElementById('select-network'),
-  selectPayment: document.getElementById('select-payment'),
-  inputDestination: document.getElementById('input-destination'),
-  destLabel: document.getElementById('dest-label'),
-  usdtLabel: document.getElementById('usdt-label'),
-  inrLabel: document.getElementById('inr-label'),
-  submitBtnText: document.getElementById('submit-btn-text'),
-  btnExecuteTrade: document.getElementById('btn-execute-trade'),
-  tabBuy: document.getElementById('tab-buy'),
-  tabSell: document.getElementById('tab-sell'),
-  deskTitle: document.getElementById('desk-title'),
-  deskBadge: document.getElementById('desk-badge'),
-  orderFormView: document.getElementById('order-form-view'),
-  orderReceiptView: document.getElementById('order-receipt-view'),
-  receiptTitle: document.getElementById('receipt-title'),
-  receiptOrderId: document.getElementById('receipt-order-id'),
-  receiptSummary: document.getElementById('receipt-summary'),
-  receiptMethod: document.getElementById('receipt-method'),
-  copyTargetLabel: document.getElementById('copy-target-label'),
-  copyAddressText: document.getElementById('copy-address-text'),
-  qrContainer: document.getElementById('qr-container'),
-  exchangePanel: document.getElementById('exchange-panel'),
-  toast: document.getElementById('toast'),
-  toastText: document.getElementById('toast-text'),
-  toastIcon: document.getElementById('toast-icon'),
-  themeIcon: document.getElementById('theme-icon'),
-  themeLabel: document.getElementById('theme-label'),
-  panelToggleText: document.getElementById('panel-toggle-text'),
-  panelToggleIcon: document.getElementById('panel-toggle-icon')
-};
+/* mode = what YOU do at that counter: BUY = you buy USDT (green), SELL = you sell USDT (amber) */
+const SELLERS = [
+  { id: 's1', name: 'Ravi K.', rate: 88.35, net: 'TRC20', online: true, rating: 4.8, trades: 1240, pay: 'UPI', pos: new THREE.Vector3(-7, 0, -5), mode: 'BUY' },
+  { id: 's2', name: 'Neha S.', rate: 88.9, net: 'BEP20', online: true, rating: 4.9, trades: 860, pay: 'IMPS', pos: new THREE.Vector3(7, 0, -5), mode: 'SELL' },
+  { id: 's3', name: 'Imran A.', rate: 88.6, net: 'POLYGON', online: true, rating: 4.6, trades: 430, pay: 'BANK', pos: new THREE.Vector3(-7, 0, 7), mode: 'BUY' },
+  { id: 's4', name: 'Priya M.', rate: 88.75, net: 'TRC20', online: true, rating: 4.7, trades: 610, pay: 'UPI', pos: new THREE.Vector3(7, 0, 7), mode: 'SELL' }
+];
 
-const GREEN = 0x26a17b;
-const AMBER = 0xf0a020;
-
-/* ---------- helpers ---------- */
-const inr = n => '₹' + Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const usd = n => Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 }) + ' USDT';
-
-let toastTimer;
-function toast(msg, ok = true) {
-  dom.toastText.textContent = msg;
-  dom.toastIcon.className = ok ? 'fa-solid fa-circle-check' : 'fa-solid fa-circle-exclamation';
-  dom.toastIcon.style.color = ok ? '#26a17b' : '#f0a020';
-  dom.toast.style.opacity = '1';
-  dom.toast.style.transform = 'translate(-50%, 0)';
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => {
-    dom.toast.style.opacity = '0';
-    dom.toast.style.transform = 'translate(-50%, -10px)';
-  }, 2400);
-}
-
-/* ============================================================
-   THREE.JS SCENE
-   ============================================================ */
-let scene, camera, renderer, controls, clock;
-let buyDesk, sellDesk, coinGroup, floorMesh, grid, ambient, hemi, keyLight;
-let clickables = [];
+/* ---------- three setup ---------- */
+let scene, camera, renderer, controls, clock, player, skyMesh, sun, ambient, hemi;
+let counters = [], npcs = [], ground, street;
+const clockTick = { t: 0 };
 const raycaster = new THREE.Raycaster();
-const pointer = new THREE.Vector2();
-const camTarget = { pos: new THREE.Vector3(7.2, 5.4, 9.2), look: new THREE.Vector3(0, 1.7, 0) };
-let camLerp = 0;
-
-function textTexture(title, sub, accent) {
-  const c = document.createElement('canvas');
-  c.width = 512; c.height = 256;
-  const x = c.getContext('2d');
-  x.fillStyle = '#070d18';
-  x.fillRect(0, 0, 512, 256);
-  x.strokeStyle = accent;
-  x.lineWidth = 8;
-  x.strokeRect(10, 10, 492, 236);
-  x.textAlign = 'center';
-  x.fillStyle = accent;
-  x.font = 'bold 74px Inter, Arial, sans-serif';
-  x.fillText(title, 256, 118);
-  x.fillStyle = '#cbd5e1';
-  x.font = '600 32px Inter, Arial, sans-serif';
-  x.fillText(sub, 256, 180);
-  const t = new THREE.CanvasTexture(c);
-  t.anisotropy = 4;
-  return t;
-}
+const pointerNDC = new THREE.Vector2();
+const camDelta = new THREE.Vector3();
 
 function initScene() {
   scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x060b14);
-  scene.fog = new THREE.FogExp2(0x060b14, 0.038);
+  scene.fog = new THREE.FogExp2(0x0a1020, 0.022);
 
-  camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 250);
-  camera.position.copy(camTarget.pos);
+  camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 400);
+  camera.position.set(0, 7.5, 22);
 
   renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  dom.container.appendChild(renderer.domElement);
+  $('canvas-container').appendChild(renderer.domElement);
 
   controls = new THREE.OrbitControls(camera, renderer.domElement);
-  controls.enableDamping = true;
-  controls.dampingFactor = 0.07;
-  controls.rotateSpeed = 0.75;
-  controls.minDistance = 5.5;
-  controls.maxDistance = 22;
-  controls.maxPolarAngle = Math.PI * 0.495;
-  controls.minPolarAngle = 0.25;
-  controls.target.copy(camTarget.look);
+  controls.enableDamping = true; controls.dampingFactor = 0.08;
+  controls.minDistance = 5; controls.maxDistance = 26;
+  controls.maxPolarAngle = Math.PI * 0.48;
+  controls.minPolarAngle = 0.18;
+  controls.enablePan = false;
+  controls.target.set(0, 1.4, 12);
 
   clock = new THREE.Clock();
 
-  /* lights */
-  ambient = new THREE.AmbientLight(0x8899bb, 0.55);
-  scene.add(ambient);
+  ambient = new THREE.AmbientLight(0x8fa6c4, 0.7); scene.add(ambient);
+  hemi = new THREE.HemisphereLight(0x89b8ff, 0x0a1020, 0.55); scene.add(hemi);
+  sun = new THREE.DirectionalLight(0xfff2d0, 0.95);
+  sun.position.set(14, 22, 10);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  const d = 30;
+  sun.shadow.camera.left = -d; sun.shadow.camera.right = d; sun.shadow.camera.top = d; sun.shadow.camera.bottom = -d;
+  sun.shadow.camera.far = 80;
+  scene.add(sun);
 
-  hemi = new THREE.HemisphereLight(0x66aaff, 0x0a1020, 0.5);
-  scene.add(hemi);
-
-  keyLight = new THREE.DirectionalLight(0xffffff, 0.85);
-  keyLight.position.set(6, 12, 7);
-  keyLight.castShadow = true;
-  keyLight.shadow.mapSize.set(1024, 1024);
-  keyLight.shadow.camera.near = 1;
-  keyLight.shadow.camera.far = 40;
-  keyLight.shadow.camera.left = -12;
-  keyLight.shadow.camera.right = 12;
-  keyLight.shadow.camera.top = 12;
-  keyLight.shadow.camera.bottom = -12;
-  scene.add(keyLight);
-
-  const greenLight = new THREE.PointLight(GREEN, 1.5, 16, 2);
-  greenLight.position.set(-3.4, 2.6, 1.2);
-  scene.add(greenLight);
-
-  const amberLight = new THREE.PointLight(AMBER, 1.5, 16, 2);
-  amberLight.position.set(3.4, 2.6, 1.2);
-  scene.add(amberLight);
-
-  /* floor */
-  floorMesh = new THREE.Mesh(
-    new THREE.CircleGeometry(15, 64),
-    new THREE.MeshStandardMaterial({ color: 0x0b1220, roughness: 0.75, metalness: 0.35 })
-  );
-  floorMesh.rotation.x = -Math.PI / 2;
-  floorMesh.receiveShadow = true;
-  scene.add(floorMesh);
-
-  grid = new THREE.GridHelper(30, 30, 0x1c3a4a, 0x11202e);
-  grid.position.y = 0.01;
-  scene.add(grid);
-
-  /* central pedestal */
-  const pedestal = new THREE.Mesh(
-    new THREE.CylinderGeometry(2.4, 2.7, 0.35, 48),
-    new THREE.MeshStandardMaterial({ color: 0x101a2b, roughness: 0.4, metalness: 0.7 })
-  );
-  pedestal.position.y = 0.175;
-  pedestal.receiveShadow = true;
-  pedestal.castShadow = true;
-  scene.add(pedestal);
-
-  const pedestalRing = new THREE.Mesh(
-    new THREE.TorusGeometry(2.55, 0.035, 12, 80),
-    new THREE.MeshBasicMaterial({ color: 0x22d3ee })
-  );
-  pedestalRing.rotation.x = -Math.PI / 2;
-  pedestalRing.position.y = 0.36;
-  scene.add(pedestalRing);
-
-  buyDesk = makeDesk(GREEN, -2.15, 'BUY', 'USDT · INSTANT', 0.62);
-  sellDesk = makeDesk(AMBER, 2.15, 'SELL', 'USDT · PAYOUT', -0.62);
-  scene.add(buyDesk, sellDesk);
-  clickables = [buyDesk, sellDesk];
-
-  coinGroup = makeCoins();
-  scene.add(coinGroup);
+  buildSky();
+  buildGround();
+  buildBuildings();
+  buildStalls();
+  buildDecor();
+  buildPlayer();
+  bindControls();
 
   window.addEventListener('resize', onResize);
-  renderer.domElement.addEventListener('pointerdown', onPointerDown);
-  renderer.domElement.addEventListener('pointerup', onPointerUp);
-
-  animate();
 }
 
-function makeDesk(color, x, title, sub, tilt) {
+function buildSky() {
+  const t = skyTex(state.theme === 'night');
+  skyMesh = new THREE.Mesh(new THREE.SphereGeometry(160, 24, 16), new THREE.MeshBasicMaterial({ map: t, side: THREE.BackSide }));
+  scene.add(skyMesh);
+  scene.background = new THREE.Color(state.theme === 'night' ? 0x060b14 : 0xa9d6fb);
+}
+
+function buildGround() {
+  const asphalt = asphaltTex();
+  ground = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), mat(0x2a2d34, { r: 0.95, map: tiled(asphalt, 24, 24) }));
+  ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+
+  const paver = paverTex();
+  street = new THREE.Mesh(new THREE.PlaneGeometry(22, 46), mat(0x8b93a1, { r: 0.9, map: tiled(paver, 8, 16) }));
+  street.rotation.x = -Math.PI / 2; street.position.y = 0.01; street.receiveShadow = true; scene.add(street);
+
+  // kerb lines
+  [-11.2, 11.2].forEach((x) => {
+    const kerb = box(0.5, 0.22, 46, mat(0xb9c0cc, { r: 0.9 }), false);
+    kerb.position.set(x, 0.11, 0); scene.add(kerb);
+  });
+}
+
+function buildBuildings() {
+  const win = windowsTex();
+  const brick = brickTex();
+  const rows = [
+    { x: -17, zs: [-16, -8, 0, 8, 16] },
+    { x: 17, zs: [-16, -8, 0, 8, 16] }
+  ];
+  rows.forEach((row) => {
+    row.zs.forEach((z, i) => {
+      const hgt = 8 + ((i * 7) % 9);
+      const w = 7.5, depth = 7;
+      const b = box(w, hgt, depth, mat(0x2b3444, { r: 0.9, map: tiled(i % 2 ? brick : win, 2, 2) }), true);
+      b.position.set(row.x, hgt / 2, z);
+      scene.add(b);
+      const trim = box(w + 0.3, 0.4, depth + 0.3, mat(0x1b2230, { r: 0.8 }), false);
+      trim.position.set(row.x, hgt + 0.2, z); scene.add(trim);
+    });
+  });
+}
+
+function buildCounter(seller) {
+  const color = seller.mode === 'BUY' ? 0x26a17b : 0xf59e0b;
   const g = new THREE.Group();
-  g.position.set(x, 0.35, 0);
+  g.position.copy(seller.pos);
 
-  const body = new THREE.Mesh(
-    new THREE.BoxGeometry(2.3, 1.1, 1.5),
-    new THREE.MeshStandardMaterial({ color: 0x121c2c, roughness: 0.35, metalness: 0.65 })
-  );
-  body.position.y = 0.55;
-  body.castShadow = true;
-  body.receiveShadow = true;
-  g.add(body);
+  const marble = marbleTex();
+  const body = box(3.4, 1.1, 1.6, mat(0x1a2230, { r: 0.5, m: 0.3 }), true);
+  body.position.y = 0.55; g.add(body);
 
-  const slab = new THREE.Mesh(
-    new THREE.BoxGeometry(2.42, 0.12, 1.62),
-    new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.55, roughness: 0.25, metalness: 0.5 })
-  );
-  slab.position.y = 1.15;
-  slab.castShadow = true;
-  g.add(slab);
+  const top = box(3.6, 0.14, 1.8, mat(0xe8edf5, { r: 0.35, map: tiled(marble, 2, 1) }), true);
+  top.position.y = 1.16; g.add(top);
 
-  const strip = new THREE.Mesh(
-    new THREE.BoxGeometry(2.44, 0.05, 0.06),
-    new THREE.MeshBasicMaterial({ color })
-  );
-  strip.position.set(0, 0.72, 0.77);
-  g.add(strip);
+  const strip = glow(3.62, 0.05, 0.05, color); strip.position.set(0, 0.7, 0.82); g.add(strip);
+  const strip2 = glow(3.62, 0.05, 0.05, color); strip2.position.set(0, 0.7, -0.82); g.add(strip2);
 
-  const screen = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.5, 0.75),
-    new THREE.MeshBasicMaterial({ map: textTexture(title, sub, '#' + color.toString(16).padStart(6, '0')) })
-  );
-  screen.position.set(0, 1.95, -0.25);
-  screen.rotation.y = 0;
-  g.add(screen);
+  // canopy
+  const postMat = mat(0x2a3a52, { r: 0.4, m: 0.7 });
+  [-1.55, 1.55].forEach((x) => {
+    const p = box(0.09, 2.9, 0.09, postMat, true); p.position.set(x, 1.45, -0.6); g.add(p);
+  });
+  const canopy = box(3.9, 0.1, 2.2, mat(color, { r: 0.6, e: color, ei: 0.25 }), true);
+  canopy.position.set(0, 2.95, -0.2); g.add(canopy);
 
-  const post = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.05, 0.05, 0.85, 12),
-    new THREE.MeshStandardMaterial({ color: 0x2a3a52, metalness: 0.9, roughness: 0.3 })
-  );
-  post.position.set(0, 1.5, -0.25);
-  g.add(post);
+  // sign
+  const sign = textPlane(seller.name + '  ·  ₹' + seller.rate.toFixed(2), 3.4, 0.7, { color: seller.mode === 'BUY' ? '#34d399' : '#fbbf24' });
+  sign.position.set(0, 2.55, -0.55); g.add(sign);
+  const sub = textPlane(seller.mode === 'BUY' ? 'BUY USDT HERE' : 'SELL USDT HERE', 3.0, 0.42, { color: seller.mode === 'BUY' ? '#a7f3d0' : '#fde68a', plain: true });
+  sub.position.set(0, 2.2, -0.54); g.add(sub);
 
-  const halo = new THREE.Mesh(
-    new THREE.TorusGeometry(1.35, 0.03, 10, 64),
-    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.55 })
-  );
-  halo.rotation.x = -Math.PI / 2;
-  halo.position.y = 0.03;
-  g.add(halo);
+  // screen on the counter
+  const screen = textPlane('₹' + seller.rate.toFixed(2), 1.5, 0.5, { color: '#22d3ee' });
+  screen.position.set(0, 1.5, 0.82); screen.rotation.x = -0.35; g.add(screen);
 
-  g.userData = { kind: 'desk', mode: title, halo, slab, tilt };
+  g.userData = { kind: 'counter', seller: seller, sign: sign, screen: screen, sub: sub };
+  seller.group = g;
+  counters.push(g);
   return g;
 }
 
-function makeCoins() {
-  const group = new THREE.Group();
-  const gold = new THREE.MeshStandardMaterial({ color: 0x2fd39a, emissive: 0x0e6b4d, emissiveIntensity: 0.6, metalness: 0.95, roughness: 0.22 });
-  for (let i = 0; i < 7; i++) {
-    const coin = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.09, 28), gold);
-    const a = (i / 7) * Math.PI * 2;
-    coin.position.set(Math.cos(a) * 3.1, 2.1 + Math.sin(i) * 0.35, Math.sin(a) * 3.1);
-    coin.rotation.x = Math.PI / 2.4;
-    coin.castShadow = true;
-    coin.userData = { kind: 'coin', baseY: coin.position.y, phase: i * 0.8 };
-    group.add(coin);
-  }
-  group.userData.spin = 0;
-  return group;
+function buildStalls() {
+  SELLERS.forEach((s) => {
+    scene.add(buildCounter(s));
+    const npc = buildCharacter({ skin: (s.id.charCodeAt(1) % SKINS.length), hair: (s.id.charCodeAt(1) % 3), hairC: (s.id.charCodeAt(1) % HAIRC.length), outfit: (s.id.charCodeAt(1) % OUTFITS.length), style: 1, glasses: 0 });
+    npc.position.copy(s.pos).add(new THREE.Vector3(0, 0, -1.9));
+    npc.rotation.y = Math.PI;
+    npc.userData = { kind: 'npc', seller: s, baseY: 0 };
+    scene.add(npc); npcs.push(npc);
+  });
+
 }
 
-function onPointerDown(e) { pointer.downAt = { x: e.clientX, y: e.clientY }; }
-
-function onPointerUp(e) {
-  if (!pointer.downAt) return;
-  const dx = Math.abs(e.clientX - pointer.downAt.x);
-  const dy = Math.abs(e.clientY - pointer.downAt.y);
-  pointer.downAt = null;
-  if (dx > 6 || dy > 6) return; // was a drag
-
-  const rect = renderer.domElement.getBoundingClientRect();
-  pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-  pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-  raycaster.setFromCamera(pointer, camera);
-
-  const coinHits = raycaster.intersectObjects(coinGroup.children, false);
-  if (coinHits.length) {
-    coinGroup.userData.spin = 1;
-    toast('Coin spin boost');
-    return;
-  }
-
-  const hits = raycaster.intersectObjects(clickables, true);
-  if (hits.length) {
-    let node = hits[0].object;
-    while (node && !node.userData.kind) node = node.parent;
-    if (node && node.userData.kind === 'desk') {
-      focusDesk(node.userData.mode);
-    }
-  }
+function buildMyCounter() {
+  if (!state.profile || state.profile.role !== 'SELLER' || state.myCounter) return;
+  const mine = { id: 'me', name: state.profile.name || 'Aap', rate: state.rate, net: 'TRC20', online: true, rating: 5.0, trades: 0, pay: 'UPI', pos: new THREE.Vector3(0, 0, 9), mode: 'BUY', mine: true };
+  scene.add(buildCounter(mine));
+  state.myCounter = mine;
+  $('quick-my').classList.remove('hidden');
 }
 
-function focusDesk(mode) {
-  setMode(mode);
-  const sign = mode === 'BUY' ? -1 : 1;
-  camTarget.pos.set(sign * 3.4, 3.6, 6.2);
-  camTarget.look.set(sign * 1.6, 1.5, 0);
-  camLerp = 0;
-  if (!state.panelOpen) togglePanel(true);
-  toast(mode === 'BUY' ? 'Buy counter in focus' : 'Sell counter in focus');
+function buildDecor() {
+  const lampMat = mat(0x2a3a52, { r: 0.4, m: 0.8 });
+  [[-11, -12], [-11, 0], [-11, 12], [11, -12], [11, 0], [11, 12]].forEach(([x, z]) => {
+    const pole = box(0.16, 5.2, 0.16, lampMat, true); pole.position.set(x, 2.6, z); scene.add(pole);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 10), new THREE.MeshBasicMaterial({ color: 0xffe9b0 })); head.position.set(x, 5.3, z); scene.add(head);
+    const pl = new THREE.PointLight(0xffe0a0, 0.9, 16, 2); pl.position.set(x, 5.2, z); scene.add(pl);
+  });
+
+  // planters
+  [[-4, 13], [4, 13], [-4, -13], [4, -13]].forEach(([x, z]) => {
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.45, 0.7, 12), mat(0x5a4632, { r: 0.9 })); pot.position.set(x, 0.35, z); pot.castShadow = true; scene.add(pot);
+    const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.75, 12, 10), mat(0x1f6f4a, { r: 0.9 })); leaf.position.set(x, 1.15, z); leaf.scale.set(1, 0.85, 1); leaf.castShadow = true; scene.add(leaf);
+  });
+
+  // floating coin centrepiece
+  const coin = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.05, 0.16, 40), mat(0x2fd39a, { r: 0.25, m: 0.9, e: 0x0e6b4d, ei: 0.6 }));
+  coin.position.set(0, 4.6, 0); coin.rotation.x = Math.PI / 2.6; coin.castShadow = true; scene.add(coin);
+  state.coin = coin;
 }
 
-function resetCamera() {
-  camTarget.pos.set(7.2, 5.4, 9.2);
-  camTarget.look.set(0, 1.7, 0);
-  camLerp = 0;
+function buildPlayer() {
+  player = buildCharacter(state.profile ? state.profile.avatar : defaultAvatar());
+  player.position.set(0, 0, 12);
+  player.userData.kind = 'player';
+  scene.add(player);
+  state.pos = player.position;
 }
 
 function onResize() {
-  if (!camera || !renderer) return;
+  if (!renderer) return;
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
 }
 
+/* ---------- controls ---------- */
+function bindControls() {
+  const joy = $('joy'), knob = $('joy-knob');
+  let id = null, cx = 0, cy = 0;
+
+  const start = (e) => {
+    const t = e.changedTouches ? e.changedTouches[0] : e;
+    const r = joy.getBoundingClientRect();
+    cx = r.left + r.width / 2; cy = r.top + r.height / 2;
+    id = t.identifier != null ? t.identifier : 'mouse';
+    state.joy.active = true; move(t.clientX, t.clientY);
+  };
+  const move = (x, y) => {
+    if (!state.joy.active) return;
+    let dx = x - cx, dy = y - cy;
+    const max = 44, len = Math.hypot(dx, dy);
+    if (len > max) { dx = dx / len * max; dy = dy / len * max; }
+    knob.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
+    state.joy.x = dx / max; state.joy.y = dy / max;
+  };
+  const end = () => { state.joy.active = false; state.joy.x = 0; state.joy.y = 0; knob.style.transform = 'translate(0,0)'; id = null; };
+
+  joy.addEventListener('pointerdown', (e) => { e.preventDefault(); joy.setPointerCapture(e.pointerId); start(e); });
+  joy.addEventListener('pointermove', (e) => { if (state.joy.active) { e.preventDefault(); move(e.clientX, e.clientY); } });
+  joy.addEventListener('pointerup', end);
+  joy.addEventListener('pointercancel', end);
+
+  window.addEventListener('keydown', (e) => {
+    state.keys[e.key.toLowerCase()] = true;
+    if (e.key === 'Escape') { closePanels(); }
+    if (e.key.toLowerCase() === 'f' && !/input|select|textarea/i.test(e.target.tagName)) toggleFullscreen();
+  });
+  window.addEventListener('keyup', (e) => { state.keys[e.key.toLowerCase()] = false; });
+
+  // tap to walk / open counter
+  renderer.domElement.addEventListener('pointerdown', (e) => { pointerNDC.down = { x: e.clientX, y: e.clientY }; });
+  renderer.domElement.addEventListener('pointerup', (e) => {
+    if (!pointerNDC.down) return;
+    const dx = Math.abs(e.clientX - pointerNDC.down.x), dy = Math.abs(e.clientY - pointerNDC.down.y);
+    pointerNDC.down = null;
+    if (dx > 8 || dy > 8) return;
+    const r = renderer.domElement.getBoundingClientRect();
+    pointerNDC.x = ((e.clientX - r.left) / r.width) * 2 - 1;
+    pointerNDC.y = -((e.clientY - r.top) / r.height) * 2 + 1;
+    raycaster.setFromCamera(pointerNDC, camera);
+    const hit = raycaster.intersectObjects(counters, true)[0];
+    if (hit) {
+      let node = hit.object; while (node && !(node.userData && node.userData.kind === 'counter')) node = node.parent;
+      if (node) { walkToCounter(node.userData.seller); return; }
+    }
+    const g = raycaster.intersectObject(street, false)[0];
+    if (g) {
+      const p = g.point;
+      state.target = { x: clamp(p.x, -9, 9), z: clamp(p.z, -20, 20), arrive: null };
+    }
+  });
+}
+
+function walkToCounter(seller) {
+  const p = seller.pos;
+  state.target = { x: p.x, z: p.z + 3.4, arrive: () => openCounter(seller) };
+  toast('Counter par ja rahe hain: ' + seller.name);
+}
+
+function updateMovement(dt) {
+  const speed = 5.2;
+  let ix = 0, iz = 0;
+  if (state.keys['w'] || state.keys['arrowup']) iz -= 1;
+  if (state.keys['s'] || state.keys['arrowdown']) iz += 1;
+  if (state.keys['a'] || state.keys['arrowleft']) ix -= 1;
+  if (state.keys['d'] || state.keys['arrowright']) ix += 1;
+  if (state.joy.active) { ix += state.joy.x; iz += state.joy.y; }
+
+  if (state.target) {
+    const dx = state.target.x - player.position.x, dz = state.target.z - player.position.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 0.5) {
+      const cb = state.target.arrive; state.target = null; if (cb) cb();
+    } else { ix = dx / dist; iz = dz / dist; }
+  }
+
+  const len = Math.hypot(ix, iz);
+  state.moving = len > 0.08;
+  if (!state.moving) return;
+
+  ix /= len; iz /= len;
+
+  // camera-relative direction
+  const camDir = new THREE.Vector3();
+  camera.getWorldDirection(camDir); camDir.y = 0; camDir.normalize();
+  const right = new THREE.Vector3().crossVectors(camDir, new THREE.Vector3(0, 1, 0)).normalize();
+  const move = new THREE.Vector3().addScaledVector(camDir, -iz).addScaledVector(right, ix).normalize();
+
+  player.position.addScaledVector(move, speed * dt);
+  player.position.x = clamp(player.position.x, -20, 20);
+  player.position.z = clamp(player.position.z, -22, 22);
+
+  // counter collision
+  counters.forEach((c) => {
+    const dx = player.position.x - c.position.x, dz = player.position.z - c.position.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 2.4) { player.position.x = c.position.x + (dx / (dist || 1)) * 2.4; player.position.z = c.position.z + (dz / (dist || 1)) * 2.4; }
+  });
+
+  const face = Math.atan2(move.x, move.z);
+  player.rotation.y += ((face - player.rotation.y + Math.PI * 3) % (Math.PI * 2) - Math.PI) * 0.25;
+
+  state.walkPhase += dt * 9;
+}
+
+function animateCharacter(obj, phase, moving) {
+  const P = obj.userData.parts; if (!P) return;
+  const amp = moving ? 0.55 : 0.06;
+  const s = Math.sin(phase) * amp;
+  P.legs[0].rotation.x = s; P.legs[1].rotation.x = -s;
+  P.arms[0].rotation.x = -s * 0.8; P.arms[1].rotation.x = s * 0.8;
+}
+
 function animate() {
   requestAnimationFrame(animate);
-  const t = clock.getElapsedTime();
+  const dt = Math.min(clock.getDelta(), 0.09);
+  clockTick.t += dt;
 
-  if (coinGroup) {
-    coinGroup.userData.spin *= 0.96;
-    coinGroup.rotation.y += 0.0025 + coinGroup.userData.spin * 0.09;
-    coinGroup.children.forEach(c => {
-      c.rotation.z += 0.012 + coinGroup.userData.spin * 0.15;
-      c.position.y = c.userData.baseY + Math.sin(t * 1.3 + c.userData.phase) * 0.16;
-    });
+  if (state.inBazaar) updateMovement(dt);
+  animateCharacter(player, state.walkPhase, state.moving);
+  npcs.forEach((n, i) => {
+    n.position.y = Math.sin(clockTick.t * 1.4 + i) * 0.02;
+    if (n.userData.parts) { n.userData.parts.arms[0].rotation.x = Math.sin(clockTick.t * 1.2 + i) * 0.12; n.userData.parts.arms[1].rotation.x = -Math.sin(clockTick.t * 1.2 + i) * 0.12; }
+  });
+
+  if (state.coin) { state.coin.rotation.z += dt * 0.8; state.coin.position.y = 4.6 + Math.sin(clockTick.t * 1.1) * 0.25; }
+
+  // camera follows player, orbit preserved
+  if (state.inBazaar) {
+    camDelta.set(player.position.x - controls.target.x, 0, player.position.z - controls.target.z);
+    controls.target.add(camDelta);
+    camera.position.add(camDelta);
   }
-
-  if (buyDesk && sellDesk) {
-    buyDesk.userData.halo.rotation.z += 0.006;
-    sellDesk.userData.halo.rotation.z -= 0.006;
-    const pulse = 0.45 + Math.sin(t * 2.2) * 0.18;
-    buyDesk.userData.slab.material.emissiveIntensity = pulse;
-    sellDesk.userData.slab.material.emissiveIntensity = pulse;
-  }
-
-  if (camLerp < 1) {
-    camLerp = Math.min(1, camLerp + 0.045);
-    camera.position.lerp(camTarget.pos, 0.12);
-    controls.target.lerp(camTarget.look, 0.12);
-  }
-
   controls.update();
   renderer.render(scene, camera);
 }
 
-/* ============================================================
-   THEME
-   ============================================================ */
+/* ---------- theme ---------- */
 function applyTheme() {
-  const night = state.night;
+  const night = state.theme === 'night';
   document.body.classList.toggle('day', !night);
-
-  if (scene) {
-    const bg = new THREE.Color(night ? 0x060b14 : 0xdde6f2);
-    scene.background = bg;
-    scene.fog.color = bg;
-    scene.fog.density = night ? 0.038 : 0.02;
-    ambient.intensity = night ? 0.55 : 1.05;
-    hemi.intensity = night ? 0.5 : 0.85;
-    keyLight.intensity = night ? 0.85 : 1.25;
-    floorMesh.material.color.set(night ? 0x0b1220 : 0xc9d6e6);
-    floorMesh.material.metalness = night ? 0.35 : 0.08;
-    grid.material.opacity = night ? 1 : 0.35;
-  }
-
-  dom.themeIcon.className = night ? 'fa-solid fa-moon' : 'fa-solid fa-sun';
-  dom.themeIcon.style.color = night ? '#38bdf8' : '#f0a020';
-  dom.themeLabel.textContent = night ? 'Neon Night' : 'Day Mode';
+  if (!scene) return;
+  skyMesh.material.map = skyTex(night); skyMesh.material.needsUpdate = true;
+  scene.background = new THREE.Color(night ? 0x060b14 : 0xa9d6fb);
+  scene.fog.color = new THREE.Color(night ? 0x0a1020 : 0xcfe4f7);
+  scene.fog.density = night ? 0.022 : 0.01;
+  ambient.intensity = night ? 0.7 : 1.15;
+  hemi.intensity = night ? 0.55 : 0.9;
+  sun.intensity = night ? 0.35 : 1.25;
+  sun.color = new THREE.Color(night ? 0x9fc4ff : 0xfff2d0);
+  $('theme-icon').textContent = night ? '☾' : '☀';
+  $('theme-label').textContent = night ? 'Din' : 'Raat';
 }
 
-/* ============================================================
-   UI LOGIC
-   ============================================================ */
-function setMode(mode) {
-  state.mode = mode;
-  const buy = mode === 'BUY';
-
-  dom.tabBuy.className = 'py-2 rounded-xl font-bold text-xs sm:text-sm transition ' + (buy ? 'tab-active-buy' : 'tab-idle');
-  dom.tabSell.className = 'py-2 rounded-xl font-bold text-xs sm:text-sm transition ' + (buy ? 'tab-idle' : 'tab-active-sell');
-
-  dom.deskTitle.textContent = buy ? 'Buy USDT Desk' : 'Sell USDT Desk';
-  dom.deskBadge.style.background = buy ? '#26a17b' : '#f0a020';
-  dom.usdtLabel.textContent = buy ? 'You Receive (USDT)' : 'You Send (USDT)';
-  dom.inrLabel.textContent = buy ? 'You Pay (INR)' : 'You Get (INR)';
-  dom.destLabel.textContent = buy ? 'Your USDT receiving wallet address' : 'Your UPI ID for INR payout';
-  dom.inputDestination.placeholder = buy ? 'Enter TRC20 / BEP20 address' : 'Enter your UPI ID (name@bank)';
-  dom.btnExecuteTrade.style.background = buy
-    ? 'linear-gradient(90deg,#3ddc97,#0e8f6b)'
-    : 'linear-gradient(90deg,#ffc861,#e08b12)';
-  dom.btnExecuteTrade.style.color = buy ? '#04120c' : '#160f00';
-  dom.btnExecuteTrade.style.boxShadow = buy
-    ? '0 12px 30px rgba(38,161,123,.3)'
-    : '0 12px 30px rgba(240,160,32,.3)';
-
-  updateSummary();
-}
-
-function updateSummary() {
-  const amount = Number(state.usdt) || 0;
-  dom.inputUsdt.value = amount ? amount : '';
-  dom.inputInr.value = (amount * state.rate).toFixed(2);
-  state.inr = amount * state.rate;
-  const verb = state.mode === 'BUY' ? 'buy' : 'sell';
-  dom.submitBtnText.textContent = 'Place ' + verb + ' order (' + amount + ' USDT)';
-}
-
-function syncFromUsdt() {
-  const v = parseFloat(dom.inputUsdt.value);
-  state.usdt = isNaN(v) ? 0 : Math.max(0, v);
-  dom.inputInr.value = (state.usdt * state.rate).toFixed(2);
-  state.inr = state.usdt * state.rate;
-  const verb = state.mode === 'BUY' ? 'buy' : 'sell';
-  dom.submitBtnText.textContent = 'Place ' + verb + ' order (' + state.usdt + ' USDT)';
-}
-
-function syncFromInr() {
-  const v = parseFloat(dom.inputInr.value);
-  state.inr = isNaN(v) ? 0 : Math.max(0, v);
-  state.usdt = state.rate > 0 ? +(state.inr / state.rate).toFixed(2) : 0;
-  dom.inputUsdt.value = state.usdt;
-  const verb = state.mode === 'BUY' ? 'buy' : 'sell';
-  dom.submitBtnText.textContent = 'Place ' + verb + ' order (' + state.usdt + ' USDT)';
-}
-
+/* ---------- panels ---------- */
 function togglePanel(force) {
   state.panelOpen = typeof force === 'boolean' ? force : !state.panelOpen;
-  dom.exchangePanel.classList.toggle('collapsed', !state.panelOpen);
-  dom.panelToggleText.textContent = state.panelOpen ? 'Desk UI' : 'Open Desk';
-  dom.panelToggleIcon.className = state.panelOpen ? 'fa-solid fa-sliders' : 'fa-solid fa-sliders';
+  $('exchange-panel').classList.toggle('panel-hidden', !state.panelOpen);
+  $('panel-toggle-text').textContent = state.panelOpen ? 'Panel Band' : 'Counter Panel';
 }
 
-function setQR(text) {
-  dom.qrContainer.innerHTML = '';
-  const img = new Image();
-  img.alt = 'Order QR code';
-  img.src = 'https://api.qrserver.com/v1/create-qr-code/?size=300x300&margin=0&data=' + encodeURIComponent(text);
-  img.onerror = () => {
-    dom.qrContainer.innerHTML = '<div style="width:148px;height:148px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:10px;color:#0f172a">QR unavailable offline</div>';
-  };
-  dom.qrContainer.appendChild(img);
+function closePanels() {
+  togglePanel(false);
+  $('dir-panel').classList.add('hidden');
 }
 
-function executeTrade() {
-  if (!state.usdt || state.usdt <= 0) {
-    toast('Enter a USDT amount first', false);
-    dom.inputUsdt.focus();
+function openCounter(seller) {
+  state.seller = seller;
+  state.mode = seller.mode || 'BUY';
+  state.rate = seller.rate;
+  $('cp-title').textContent = seller.mine ? 'Mera Counter' : seller.name;
+  renderCounter();
+  togglePanel(true);
+}
+
+function renderCounter() {
+  const s = state.seller, body = $('cp-body');
+  body.innerHTML = '';
+  if (!s) return;
+
+  const head = h('div', { class: 'flex items-center justify-between text-xs' },
+    h('span', { class: 'text-slate-400' }, (s.online ? '● Online' : '○ Offline') + ' · ' + s.net + ' · ' + s.pay),
+    h('span', { class: 'text-emerald-400 font-bold' }, '★ ' + s.rating + ' (' + s.trades + ')')
+  );
+  body.appendChild(head);
+
+  if (s.mine) {
+    const rateWrap = h('div', null,
+      h('label', { class: 'lbl' }, 'Aapka rate (₹ per USDT)'),
+      h('input', { class: 'fld', type: 'number', step: '0.05', value: String(s.rate), oninput: (e) => {
+        const v = parseFloat(e.target.value); if (!isNaN(v) && v > 0) { s.rate = v; state.rate = v; updateMyCounterSign(); }
+      } })
+    );
+    body.appendChild(rateWrap);
+    body.appendChild(h('div', { class: 'grid grid-cols-2 gap-2 text-xs' },
+      h('div', { class: 'fld text-center' }, h('div', { class: 'text-slate-400' }, 'Aaj ke orders'), h('div', { class: 'font-bold text-white text-base' }, '0')),
+      h('div', { class: 'fld text-center' }, h('div', { class: 'text-slate-400' }, 'Volume'), h('div', { class: 'font-bold text-white text-base' }, '0 USDT'))
+    ));
+    body.appendChild(h('p', { class: 'text-[11px] text-slate-400 m-0' }, 'Buyers aapke counter par aayenge jab unhe aapka rate theek lage.'));
     return;
   }
 
+  // buy / sell tabs
+  const tabs = h('div', { class: 'grid grid-cols-2 gap-1.5 p-1 rounded-2xl', style: 'background:rgba(15,23,42,.7);border:1px solid rgba(100,116,139,.4)' },
+    h('button', { class: 'tab ' + (state.mode === 'BUY' ? 'on-buy' : ''), onclick: () => { state.mode = 'BUY'; renderCounter(); } }, 'BUY USDT'),
+    h('button', { class: 'tab ' + (state.mode === 'SELL' ? 'on-sell' : ''), onclick: () => { state.mode = 'SELL'; renderCounter(); } }, 'SELL USDT')
+  );
+  body.appendChild(tabs);
+
   const buy = state.mode === 'BUY';
-  const orderId = 'TV-' + Math.floor(100000 + Math.random() * 899999);
-  const escrow = buy ? 'demo-escrow@okaxis' : 'demo-wallet-TRC20-0000';
+  const amtInput = h('input', { class: 'fld font-display font-bold text-lg', type: 'number', min: '1', step: 'any', value: String(state.amount || 100) });
+  const inrInput = h('input', { class: 'fld font-display font-bold text-lg', type: 'number', step: 'any', value: fmtINR((state.amount || 100) * s.rate).replace(/,/g, '') });
 
-  dom.receiptTitle.textContent = buy ? 'Buy order locked' : 'Sell order locked';
-  dom.receiptSummary.textContent = usd(state.usdt) + ' ⇄ ' + inr(state.usdt * state.rate);
-  dom.receiptMethod.textContent = state.payment + ' • ' + state.network;
-  dom.copyTargetLabel.textContent = buy ? 'Demo escrow UPI (simulation only)' : 'Demo payout address (simulation only)';
-  dom.copyAddressText.textContent = escrow;
-  setQR('TetherVault demo order ' + orderId + ' | ' + (buy ? 'BUY' : 'SELL') + ' ' + state.usdt + ' USDT @ ' + state.rate + ' | ' + state.payment + ' / ' + state.network);
+  amtInput.addEventListener('input', () => {
+    const v = parseFloat(amtInput.value) || 0;
+    state.amount = v; inrInput.value = (v * s.rate).toFixed(2);
+  });
+  inrInput.addEventListener('input', () => {
+    const v = parseFloat(inrInput.value) || 0;
+    state.amount = +(v / s.rate).toFixed(2); amtInput.value = state.amount;
+  });
 
-  state.lockedUntil = Date.now() + 15 * 60 * 1000;
-  tickCountdown(orderId);
+  body.appendChild(h('div', { class: 'fld' },
+    h('div', { class: 'flex justify-between items-center mb-1' },
+      h('span', { class: 'lbl m-0' }, buy ? 'You Receive (USDT)' : 'You Send (USDT)'),
+      h('span', { class: 'flex gap-1' },
+        ...[50, 100, 500].map((p) => h('button', { class: 'chip', onclick: () => { state.amount = p; amtInput.value = String(p); inrInput.value = (p * s.rate).toFixed(2); } }, String(p)))
+      )
+    ),
+    amtInput
+  ));
 
-  dom.orderFormView.classList.add('hidden');
-  dom.orderReceiptView.classList.remove('hidden');
-  dom.orderReceiptView.classList.add('fade-in');
-  toast(buy ? 'Buy order placed (demo)' : 'Sell order placed (demo)');
+  body.appendChild(h('div', { class: 'fld' },
+    h('div', { class: 'flex justify-between mb-1' },
+      h('span', { class: 'lbl m-0' }, buy ? 'You Pay (INR)' : 'You Get (INR)'),
+      h('span', { class: 'text-[11px] text-slate-400' }, '0% P2P fee')
+    ),
+    inrInput
+  ));
+
+  body.appendChild(h('div', { class: 'grid grid-cols-2 gap-2' },
+    h('div', null, h('label', { class: 'lbl' }, 'Network'), h('select', { class: 'fld', onchange: (e) => { state.network = e.target.value; } },
+      ...['TRC20', 'BEP20', 'POLYGON'].map((n) => h('option', { value: n, selected: (state.network || s.net) === n ? 'selected' : null }, n))
+    )),
+    h('div', null, h('label', { class: 'lbl' }, 'Payment'), h('select', { class: 'fld', onchange: (e) => { state.payment = e.target.value; } },
+      ...[['UPI', 'UPI Instant'], ['IMPS', 'IMPS Transfer'], ['BANK', 'Bank NEFT/RTGS']].map(([v, t]) => h('option', { value: v, selected: (state.payment || s.pay) === v ? 'selected' : null }, t))
+    ))
+  ));
+
+  body.appendChild(h('div', null,
+    h('label', { class: 'lbl' }, buy ? 'Aapka USDT wallet' : 'Aapka UPI / bank'),
+    h('input', { class: 'fld font-mono text-xs', type: 'text', placeholder: buy ? 'TRC20 / BEP20 address' : 'name@bank', value: state.dest || '', oninput: (e) => { state.dest = e.target.value; } })
+  ));
+
+  const btn = h('button', { class: 'btn w-full ' + (buy ? 'btn-green' : 'btn-amber'), onclick: () => placeOrder(s) },
+    (buy ? 'Buy' : 'Sell') + ' order · ₹' + s.rate.toFixed(2) + '/USDT');
+  body.appendChild(btn);
+  body.appendChild(h('p', { class: 'text-[10px] text-slate-500 m-0 text-center' }, 'Demo bazaar — koi asli payment nahi hoti.'));
 }
 
-let countdownTimer;
-function tickCountdown(orderId) {
-  clearInterval(countdownTimer);
-  const paint = () => {
-    const left = Math.max(0, state.lockedUntil - Date.now());
-    const m = Math.floor(left / 60000);
-    const s = Math.floor((left % 60000) / 1000);
-    dom.receiptOrderId.textContent = 'Order #' + orderId + ' · rate locked for ' +
-      String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
-    if (left <= 0) clearInterval(countdownTimer);
-  };
-  paint();
-  countdownTimer = setInterval(paint, 1000);
-}
-
-function newOrder() {
-  clearInterval(countdownTimer);
-  dom.orderReceiptView.classList.add('hidden');
-  dom.orderFormView.classList.remove('hidden');
-  dom.orderFormView.classList.add('fade-in');
-}
-
-function copyAddress() {
-  const text = dom.copyAddressText.textContent;
-  const done = () => toast('Address copied');
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(text).then(done).catch(fallback);
-  } else {
-    fallback();
+function updateMyCounterSign() {
+  const c = counters.find((x) => x.userData.seller && x.userData.seller.mine);
+  if (c) {
+    setPlaneText(c.userData.sign, state.profile.name + '  ·  ₹' + state.rate.toFixed(2), '#34d399');
+    setPlaneText(c.userData.screen, '₹' + state.rate.toFixed(2), '#22d3ee');
   }
-  function fallback() {
-    const ta = document.createElement('textarea');
-    ta.value = text;
-    ta.style.position = 'fixed';
-    ta.style.opacity = '0';
-    document.body.appendChild(ta);
-    ta.select();
-    try { document.execCommand('copy'); done(); } catch (err) { toast('Copy failed', false); }
+}
+
+function placeOrder(s) {
+  const amount = state.amount || 0;
+  if (!amount || amount <= 0) { toast('Pehle amount daalo', 'error'); return; }
+  const buy = state.mode === 'BUY';
+  const id = 'TV-' + Math.floor(100000 + Math.random() * 899999);
+  const total = amount * s.rate;
+  const escrow = buy ? 'demo-escrow@okaxis' : 'demo-wallet-TRC20-0000';
+  state.lockedUntil = Date.now() + 15 * 60 * 1000;
+
+  const body = $('cp-body'); body.innerHTML = '';
+  body.appendChild(h('div', { class: 'p-3 rounded-2xl text-center', style: 'background:rgba(38,161,123,.14);border:1px solid rgba(38,161,123,.42)' },
+    h('div', { class: 'text-2xl' }, '✓'),
+    h('div', { class: 'font-display font-bold text-emerald-400 text-sm' }, (buy ? 'Buy' : 'Sell') + ' order locked'),
+    h('div', { class: 'text-[11px] text-slate-400', id: 'rc-count' }, 'Order #' + id + ' · 15:00')
+  ));
+
+  const qr = h('div', { class: 'bg-white p-2 rounded-2xl mx-auto', id: 'qr-box', style: 'width:max-content' });
+  body.appendChild(qr);
+  try {
+    new QRCode(qr, { text: 'TetherVault demo ' + id + ' ' + state.mode + ' ' + amount + ' USDT @' + s.rate + ' ' + (state.network || s.net), width: 148, height: 148, correctLevel: QRCode.CorrectLevel.M });
+  } catch (err) {
+    qr.textContent = 'QR unavailable';
+  }
+
+  body.appendChild(h('div', { class: 'space-y-1.5 text-xs' },
+    h('div', { class: 'flex justify-between' }, h('span', { class: 'text-slate-400' }, 'Summary'), h('span', { class: 'font-bold text-white' }, fmtUSDT(amount) + ' USDT ⇄ ₹' + fmtINR(total))),
+    h('div', { class: 'flex justify-between' }, h('span', { class: 'text-slate-400' }, 'Method'), h('span', { class: 'text-emerald-400 font-semibold' }, (state.payment || s.pay) + ' · ' + (state.network || s.net))),
+    h('div', { class: 'flex justify-between' }, h('span', { class: 'text-slate-400' }, 'Seller'), h('span', { class: 'text-white' }, s.name))
+  ));
+
+  const addr = h('code', { class: 'text-[11px] text-cyan-300 truncate flex-1 font-mono' }, escrow);
+  body.appendChild(h('div', { class: 'fld' },
+    h('div', { class: 'lbl' }, 'Demo escrow address'),
+    h('div', { class: 'flex items-center gap-1.5' }, addr, h('button', { class: 'chip', onclick: () => copyText(escrow) }, 'Copy'))
+  ));
+
+  body.appendChild(h('button', { class: 'btn btn-ghost w-full', onclick: () => renderCounter() }, '↺ Naya order'));
+
+  const tick = () => {
+    const left = Math.max(0, state.lockedUntil - Date.now());
+    const m = Math.floor(left / 60000), sec = Math.floor((left % 60000) / 1000);
+    const el = $('rc-count');
+    if (el) el.textContent = 'Order #' + id + ' · ' + String(m).padStart(2, '0') + ':' + String(sec).padStart(2, '0');
+    if (left <= 0) clearInterval(state.rcTimer);
+  };
+  clearInterval(state.rcTimer); tick(); state.rcTimer = setInterval(tick, 1000);
+  toast('Order lock ho gaya (demo)');
+}
+
+function copyText(txt) {
+  const done = () => toast('Copy ho gaya');
+  if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(txt).then(done).catch(fb); } else fb();
+  function fb() {
+    const ta = document.createElement('textarea'); ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); done(); } catch (e) { toast('Copy fail', 'error'); }
     document.body.removeChild(ta);
   }
 }
 
-/* ---------- wire events ---------- */
-dom.inputUsdt.addEventListener('input', syncFromUsdt);
-dom.inputInr.addEventListener('input', syncFromInr);
-
-dom.rateInput.addEventListener('input', () => {
-  const v = parseFloat(dom.rateInput.value);
-  if (!isNaN(v) && v > 0) {
-    state.rate = v;
-    updateSummary();
-  }
-});
-
-document.querySelectorAll('.preset-btn').forEach(btn => {
-  btn.addEventListener('click', () => {
-    state.usdt = Number(btn.dataset.preset);
-    updateSummary();
-    toast(state.usdt + ' USDT selected');
+/* ---------- directory ---------- */
+function renderDirectory() {
+  const list = $('dir-list'); list.innerHTML = '';
+  const sorted = SELLERS.slice().sort((a, b) => a.rate - b.rate);
+  sorted.forEach((s) => {
+    list.appendChild(h('button', { class: 'w-full text-left glass rounded-2xl p-3 flex items-center justify-between gap-2', onclick: () => { $('dir-panel').classList.add('hidden'); walkToCounter(s); } },
+      h('div', { class: 'min-w-0' },
+        h('div', { class: 'font-semibold text-sm truncate' }, s.name + ' ', h('span', { class: 'text-[10px] text-emerald-400' }, '● ' + (s.mode === 'SELL' ? 'buys USDT' : 'sells USDT'))),
+        h('div', { class: 'text-[11px] text-slate-400' }, s.net + ' · ' + s.pay + ' · ★ ' + s.rating)
+      ),
+      h('div', { class: 'text-right shrink-0' },
+        h('div', { class: 'font-display font-bold text-emerald-400' }, '₹' + s.rate.toFixed(2)),
+        h('div', { class: 'text-[10px] text-slate-500' }, Math.round(Math.hypot(s.pos.x - player.position.x, s.pos.z - player.position.z)) + 'm door')
+      )
+    ));
   });
-});
-
-dom.tabBuy.addEventListener('click', () => { setMode('BUY'); focusDesk('BUY'); });
-dom.tabSell.addEventListener('click', () => { setMode('SELL'); focusDesk('SELL'); });
-document.getElementById('swap-mode-btn').addEventListener('click', () => {
-  setMode(state.mode === 'BUY' ? 'SELL' : 'BUY');
-});
-
-document.getElementById('quick-buy-btn').addEventListener('click', () => focusDesk('BUY'));
-document.getElementById('quick-sell-btn').addEventListener('click', () => focusDesk('SELL'));
-document.getElementById('toggle-panel-btn').addEventListener('click', () => togglePanel());
-document.getElementById('close-panel-btn').addEventListener('click', () => togglePanel(false));
-
-document.getElementById('btn-reset-cam').addEventListener('click', () => {
-  resetCamera();
-  toast('Store view restored');
-});
-
-document.getElementById('btn-theme-toggle').addEventListener('click', () => {
-  state.night = !state.night;
-  applyTheme();
-  toast(state.night ? 'Neon night mode' : 'Day mode');
-});
-
-dom.btnExecuteTrade.addEventListener('click', executeTrade);
-document.getElementById('btn-new-order').addEventListener('click', newOrder);
-document.getElementById('btn-copy-address').addEventListener('click', copyAddress);
-
-dom.selectNetwork.addEventListener('change', e => { state.network = e.target.value; });
-dom.selectPayment.addEventListener('change', e => { state.payment = e.target.value; });
-
-/* ---------- full screen / immersive shop ---------- */
-const fsIcon = document.getElementById('fs-icon');
-const fsLabel = document.getElementById('fs-label');
-
-function isFullscreen() {
-  return !!(document.fullscreenElement || document.webkitFullscreenElement || document.msFullscreenElement);
 }
 
-function nativeFullscreen(el) {
-  const fn = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
-  if (!fn) return Promise.reject(new Error('unsupported'));
-  try {
-    const r = fn.call(el);
-    return r && typeof r.then === 'function' ? r : Promise.resolve();
-  } catch (e) { return Promise.reject(e); }
+/* ---------- onboarding / character builder ---------- */
+let pv = null;
+function openOnboarding(edit) {
+  const p = state.profile || { name: '', avatar: defaultAvatar(), role: 'BUYER' };
+  const draft = { name: p.name || '', avatar: sane(p.avatar), role: p.role || 'BUYER' };
+  const body = $('onb-body'); body.innerHTML = '';
+  $('onb').classList.remove('hidden');
+
+  body.appendChild(h('div', null,
+    h('h2', { class: 'font-display font-bold text-xl m-0' }, edit ? 'Profile edit karo' : 'Apna character banao'),
+    h('p', { class: 'text-xs text-slate-400 m-0' }, 'Bazaar mein isi shakal mein ghumoge. Baad mein profile se badal sakte ho.')
+  ));
+
+  const nameInput = h('input', { class: 'fld', type: 'text', maxlength: '18', placeholder: 'Aapka naam', value: draft.name });
+  nameInput.addEventListener('input', () => { draft.name = nameInput.value; });
+  body.appendChild(h('div', null, h('label', { class: 'lbl' }, 'Naam'), nameInput));
+
+  // role
+  const roleRow = h('div', { class: 'flex gap-2' });
+  const paintRole = () => {
+    roleRow.innerHTML = '';
+    [['BUYER', 'Buyer'], ['SELLER', 'Seller']].forEach(([v, t]) => {
+      roleRow.appendChild(h('button', { class: 'chip ' + (draft.role === v ? 'on' : ''), onclick: () => { draft.role = v; paintRole(); } }, t));
+    });
+  };
+  paintRole();
+  body.appendChild(h('div', null, h('label', { class: 'lbl' }, 'Aap kaun ho?'), roleRow));
+
+  // skin
+  const skinRow = h('div', { class: 'flex gap-2 flex-wrap' });
+  const paintSkin = () => {
+    skinRow.innerHTML = '';
+    SKINS.forEach((c, i) => skinRow.appendChild(h('button', { class: 'swatch ' + (draft.avatar.skin === i ? 'on' : ''), style: 'background:' + c, onclick: () => { draft.avatar.skin = i; paintSkin(); refreshPreview(); } })));
+  };
+  paintSkin();
+  body.appendChild(h('div', null, h('label', { class: 'lbl' }, 'Skin'), skinRow));
+
+  // hair style
+  const hairRow = h('div', { class: 'flex gap-2 flex-wrap' });
+  const paintHair = () => {
+    hairRow.innerHTML = '';
+    HAIRS.forEach((t, i) => hairRow.appendChild(h('button', { class: 'chip ' + (draft.avatar.hair === i ? 'on' : ''), onclick: () => { draft.avatar.hair = i; paintHair(); refreshPreview(); } }, t)));
+  };
+  paintHair();
+  body.appendChild(h('div', null, h('label', { class: 'lbl' }, 'Baal'), hairRow));
+
+  // hair colour
+  const hcRow = h('div', { class: 'flex gap-2 flex-wrap' });
+  const paintHc = () => {
+    hcRow.innerHTML = '';
+    HAIRC.forEach((c, i) => hcRow.appendChild(h('button', { class: 'swatch ' + (draft.avatar.hairC === i ? 'on' : ''), style: 'background:' + c, onclick: () => { draft.avatar.hairC = i; paintHc(); refreshPreview(); } })));
+  };
+  paintHc();
+  body.appendChild(h('div', null, h('label', { class: 'lbl' }, 'Baal ka rang'), hcRow));
+
+  // outfit
+  const outRow = h('div', { class: 'flex gap-2 flex-wrap' });
+  const paintOut = () => {
+    outRow.innerHTML = '';
+    OUTFITS.forEach((c, i) => outRow.appendChild(h('button', { class: 'swatch ' + (draft.avatar.outfit === i ? 'on' : ''), style: 'background:' + c, onclick: () => { draft.avatar.outfit = i; paintOut(); refreshPreview(); } })));
+  };
+  paintOut();
+  body.appendChild(h('div', null, h('label', { class: 'lbl' }, 'Kapde'), outRow));
+
+  // style + glasses
+  const styleRow = h('div', { class: 'flex gap-2 flex-wrap' });
+  const paintStyle = () => {
+    styleRow.innerHTML = '';
+    [['Shirt', 0], ['Tie', 1]].forEach(([t, v]) => styleRow.appendChild(h('button', { class: 'chip ' + (draft.avatar.style === v ? 'on' : ''), onclick: () => { draft.avatar.style = v; paintStyle(); refreshPreview(); } }, t)));
+    styleRow.appendChild(h('button', { class: 'chip ' + (draft.avatar.glasses ? 'on' : ''), onclick: () => { draft.avatar.glasses = draft.avatar.glasses ? 0 : 1; paintStyle(); refreshPreview(); } }, 'Chashma'));
+  };
+  paintStyle();
+  body.appendChild(h('div', null, h('label', { class: 'lbl' }, 'Style'), styleRow));
+
+  body.appendChild(h('button', { class: 'btn btn-green w-full', onclick: () => {
+    const name = (draft.name || '').trim() || 'Guest';
+    state.profile = { name: name, avatar: sane(draft.avatar), role: draft.role };
+    saveProfile();
+    $('onb').classList.add('hidden');
+    applyProfile();
+    if (edit) { toast('Profile update ho gaya'); } else { enterBazaar(); }
+  } }, edit ? 'Save karo' : 'Bazaar mein chalo'));
+
+  startPreview(draft);
 }
 
-function setImmersive(on) {
-  document.body.classList.toggle('immersive', on);
-  if (on && state.panelOpen) togglePanel(false);
-  setTimeout(onResize, 60);
-}
+function startPreview(draft) {
+  const canvas = $('pv-canvas');
+  if (!pv) {
+    pv = { renderer: new THREE.WebGLRenderer({ canvas: canvas, alpha: true, antialias: true }), rot: 0.4, drag: false };
+    pv.renderer.setPixelRatio(1);
+    pv.renderer.setSize(520, 620, false);
+    pv.scene = new THREE.Scene();
+    pv.camera = new THREE.PerspectiveCamera(34, 520 / 620, 0.1, 40);
+    pv.camera.position.set(0, 1.75, 4.1);
+    pv.camera.lookAt(0, 1.35, 0);
+    pv.scene.add(new THREE.AmbientLight(0xffffff, 0.85));
+    const d1 = new THREE.DirectionalLight(0xffffff, 0.9); d1.position.set(2, 4, 3); pv.scene.add(d1);
+    const d2 = new THREE.DirectionalLight(0x66d9c0, 0.5); d2.position.set(-3, 2, -2); pv.scene.add(d2);
 
-function syncFsUi() {
-  const on = isFullscreen() || document.body.classList.contains('immersive');
-  fsIcon.className = on ? 'fa-solid fa-compress' : 'fa-solid fa-expand';
-  fsLabel.textContent = on ? 'Exit Full' : 'Full Screen';
-  setTimeout(onResize, 120);
-}
+    const drag = (e) => { if (!pv.drag) return; pv.rot += (e.movementX || 0) * 0.01; };
+    canvas.addEventListener('pointerdown', (e) => { pv.drag = true; canvas.setPointerCapture(e.pointerId); });
+    canvas.addEventListener('pointermove', drag);
+    canvas.addEventListener('pointerup', () => { pv.drag = false; });
+    canvas.addEventListener('pointercancel', () => { pv.drag = false; });
 
-let uiWasOpen = true;
-
-function enterShopView() {
-  uiWasOpen = state.panelOpen;
-  setImmersive(true);                 // hide header, hint card, quick bar and trading panel
-  nativeFullscreen(document.documentElement).catch(() => {}); // CSS view is already full screen
-  syncFsUi();
-  toast('Full screen shop · Esc to exit');
-}
-
-function exitShopView() {
-  if (isFullscreen()) {
-    (document.exitFullscreen || document.webkitExitFullscreen || document.msExitFullscreen).call(document);
+    const loop = () => {
+      requestAnimationFrame(loop);
+      if ($('onb').classList.contains('hidden')) return;
+      if (pv.holder) pv.holder.rotation.y += 0.004;
+      pv.holder && (pv.holder.rotation.y = pv.rot + Math.sin(Date.now() * 0.0004) * 0.15);
+      pv.renderer.render(pv.scene, pv.camera);
+    };
+    loop();
   }
-  setImmersive(false);
-  if (uiWasOpen) togglePanel(true);
-  syncFsUi();
+  refreshPreview(draft);
 }
 
+function refreshPreview(draft) {
+  if (!pv) return;
+  const d = draft || (state.profile && state.profile.avatar) || defaultAvatar();
+  if (pv.holder) pv.scene.remove(pv.holder);
+  pv.holder = buildCharacter(d);
+  pv.scene.add(pv.holder);
+}
+
+/* ---------- profile ---------- */
+function saveProfile() {
+  try { localStorage.setItem('tv_profile', JSON.stringify(state.profile)); } catch (e) {}
+}
+function loadProfile() {
+  try {
+    const raw = localStorage.getItem('tv_profile');
+    if (raw) { const p = JSON.parse(raw); if (p && p.avatar) { state.profile = { name: p.name || 'Guest', avatar: sane(p.avatar), role: p.role || 'BUYER' }; return true; } }
+  } catch (e) {}
+  return false;
+}
+function applyProfile() {
+  $('pf-name').textContent = state.profile.name;
+  $('pf-dot').style.background = state.profile.role === 'SELLER' ? '#f59e0b' : '#34d399';
+  if (player) {
+    scene.remove(player);
+    const pos = player.position.clone();
+    player = buildCharacter(state.profile.avatar);
+    player.position.copy(pos);
+    player.userData.kind = 'player';
+    scene.add(player);
+    state.pos = player.position;
+  }
+  buildMyCounter();
+  $('quick-my').classList.toggle('hidden', state.profile.role !== 'SELLER');
+}
+
+function enterBazaar() {
+  state.inBazaar = true;
+  $('loader').style.opacity = '0';
+  setTimeout(() => { $('loader').style.display = 'none'; }, 650);
+  toast('Bazaar mein swagat hai, ' + state.profile.name);
+}
+
+/* ---------- full screen ---------- */
+function isFullscreen() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
 function toggleFullscreen() {
-  if (isFullscreen() || document.body.classList.contains('immersive')) exitShopView();
-  else enterShopView();
+  if (isFullscreen() || document.body.classList.contains('immersive')) {
+    if (isFullscreen()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    document.body.classList.remove('immersive');
+    $('btn-fullscreen').firstElementChild.textContent = '⛶';
+    setTimeout(onResize, 120);
+    return;
+  }
+  document.body.classList.add('immersive');
+  $('btn-fullscreen').firstElementChild.textContent = '⤢';
+  const el = document.documentElement;
+  const fn = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (fn) { try { const r = fn.call(el); if (r && r.catch) r.catch(() => {}); } catch (e) {} }
+  setTimeout(onResize, 200);
+  toast('Full screen · Esc se bahar');
 }
-
-document.getElementById('btn-fullscreen').addEventListener('click', toggleFullscreen);
-document.getElementById('exit-fs').addEventListener('click', exitShopView);
-['fullscreenchange', 'webkitfullscreenchange'].forEach(ev =>
-  document.addEventListener(ev, () => { syncFsUi(); setTimeout(onResize, 150); })
-);
-document.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && document.body.classList.contains('immersive')) exitShopView();
-  if (e.key.toLowerCase() === 'f' && !/input|select|textarea/i.test(e.target.tagName)) toggleFullscreen();
-});
 
 /* ---------- boot ---------- */
+function bindUI() {
+  $('btn-dir').addEventListener('click', () => { renderDirectory(); $('dir-panel').classList.remove('hidden'); });
+  $('dir-close').addEventListener('click', () => $('dir-panel').classList.add('hidden'));
+  $('btn-profile').addEventListener('click', () => openOnboarding(true));
+  $('btn-reset-cam').addEventListener('click', () => {
+    controls.target.set(player.position.x, 1.4, player.position.z);
+    camera.position.set(player.position.x, 7, player.position.z + 9);
+    toast('Bazaar view reset');
+  });
+  $('btn-theme-toggle').addEventListener('click', () => { state.theme = state.theme === 'night' ? 'day' : 'night'; applyTheme(); });
+  $('btn-fullscreen').addEventListener('click', toggleFullscreen);
+  $('exit-fs').addEventListener('click', toggleFullscreen);
+  $('close-panel-btn').addEventListener('click', () => togglePanel(false));
+  $('toggle-panel-btn').addEventListener('click', () => {
+    if (state.seller) { togglePanel(); }
+    else { renderDirectory(); $('dir-panel').classList.remove('hidden'); }
+  });
+  $('quick-my').addEventListener('click', () => { if (state.myCounter) walkToCounter(state.myCounter); });
+}
+
 function boot() {
-  try {
-    if (typeof THREE === 'undefined') throw new Error('three.js failed to load');
-    initScene();
-    applyTheme();
-    setMode('BUY');
-    updateSummary();
-    setTimeout(() => toast('Welcome to the TetherVault demo'), 600);
-  } catch (err) {
-    console.error(err);
-    dom.container.style.background = 'radial-gradient(circle at 50% 40%, #12314a, #060b14 70%)';
-    applyTheme();
-    setMode('BUY');
-    updateSummary();
-    toast('3D view unavailable — UI still works', false);
+  if (typeof THREE === 'undefined') {
+    $('loader-msg').textContent = '3D engine load nahi hua — internet check karo';
+    return;
+  }
+  loadProfile();
+  initScene();
+  applyTheme();
+  bindUI();
+  animate();
+
+  if (state.profile) {
+    applyProfile();
+    enterBazaar();
+  } else {
+    $('loader-msg').textContent = 'Apna character banao...';
+    setTimeout(() => { $('loader').style.opacity = '0'; setTimeout(() => { $('loader').style.display = 'none'; }, 600); }, 300);
+    openOnboarding(false);
   }
 }
 
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', boot);
-} else {
-  boot();
-}
+/* debug hook (harmless in production) */
+window.__tv = { state: state, sellers: SELLERS, counters: counters, get player() { return player; }, walkToCounter: walkToCounter, openCounter: openCounter };
+
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+else boot();
+})();
 </script>
 </body>
 </html>
