@@ -17,3 +17,4 @@ index-v1-backup.html
 *.log
 *.png
 .DS_Store
+fs-test*.js
